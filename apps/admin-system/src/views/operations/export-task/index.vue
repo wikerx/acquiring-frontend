@@ -252,6 +252,7 @@ const POLL_INTERVAL_MILLIS = 10_000;
 const taskTypeOptions: ExportTaskType[] = [
     'ADMIN_OPERATIONAL_WORK_ITEM',
     'ADMIN_TRANSACTION_ORDER',
+    'ADMIN_PAYMENT_LINK',
     'ADMIN_TRANSACTION_OPERATION',
     'ADMIN_MERCHANT_NOTIFICATION',
     'ADMIN_REFUND',
@@ -459,7 +460,7 @@ function formatFileSize(size?: number | null) {
 }
 
 .export-task-page__search :deep(.export-task-page__time-item .el-date-editor) {
-    width: 380px;
+    width: var(--admin-datetime-range-width);
 }
 
 .export-task-page__detail-section + .export-task-page__detail-section {

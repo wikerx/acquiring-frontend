@@ -23,7 +23,7 @@
             </el-form-item>
             <el-form-item :label="t('monitor.workbench.fields.errorCode')"><el-input v-model.trim="query.errorCode" clearable @keyup.enter="handleSearch" /></el-form-item>
             <el-form-item :label="t('common.status')">
-                <el-select v-model="query.status" clearable :placeholder="t('common.pleaseSelect')" style="width: 150px">
+                <el-select v-model="query.status" clearable :placeholder="t('common.pleaseSelect')" >
                     <el-option :label="t('monitor.workbench.status.success')" value="SUCCESS" />
                     <el-option :label="t('monitor.workbench.status.failed')" value="FAILED" />
                     <el-option :label="t('monitor.workbench.status.processing')" value="PROCESSING" />
@@ -233,7 +233,6 @@ function state(hasData: boolean) {
 
 <style scoped>
 .monitor-workbench-page__charts { margin-bottom: 16px; }
-.search-form :deep(.el-input) { width: 190px; }
 .monitor-payment-option { display: flex; min-width: 0; align-items: center; gap: 8px; }
 .monitor-payment-option > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>

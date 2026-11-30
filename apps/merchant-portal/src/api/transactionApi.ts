@@ -64,6 +64,8 @@ export interface TransactionOrder {
 }
 
 export interface TransactionOperation {
+  availableActions?: string[];
+  refundContext?: import("@acquiring/shared").RefundContext;
   operationId?: string;
   transactionId?: string;
   sourceTransactionId?: string;
@@ -145,6 +147,7 @@ export interface TransactionActionRequest {
   reason?: string;
   reasonCode?: string;
   refundDescription?: string;
+  operationDescription?: string;
   transactionDateTime: string;
   rootTransactionDateTime: string;
 }
@@ -198,6 +201,7 @@ export interface MerchantRefundRecord {
   requestReason?: string;
   transactionStatus?: string;
   processStage?: string;
+    pendingReasonCode?: string;
   labelCurrency?: string;
   labelAmount?: number | string;
   currencyExponent?: number;
@@ -334,6 +338,20 @@ export const transactionApi = {
   async pageOrders(data: TransactionPageQuery) {
     const result = await http.post<CommonResult<PageResult<TransactionOrder>>>(
       '/merchant/transactions/orders/search',
+      data,
+    );
+    return unwrapResult(result.data);
+  },
+  async pageOperations(data: TransactionPageQuery) {
+    const result = await http.post<CommonResult<PageResult<TransactionOperation>>>(
+      '/merchant/transactions/orders/operations/page',
+      data,
+    );
+    return unwrapResult(result.data);
+  },
+  async summarizeOperations(data: TransactionPageQuery) {
+    const result = await http.post<CommonResult<TransactionOperationSummary>>(
+      '/merchant/transactions/orders/operations/summary',
       data,
     );
     return unwrapResult(result.data);

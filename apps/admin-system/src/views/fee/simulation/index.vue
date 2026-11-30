@@ -47,7 +47,7 @@
             <template v-else>
                 <div class="result-summary-band">
                     <div class="result-summary-band__metric result-summary-band__primary"><span>{{ $t('feeAccount.estimatedNetSettlement') }}</span><strong><CurrencyAmountDisplay :amount="result.estimatedNetSettlementUsd" currency="USD" :locale="String(locale)" size="md" emphasized /></strong></div>
-                    <div class="result-summary-band__metric"><span>{{ $t('feeAccount.estimatedTotalFee') }}</span><strong><CurrencyAmountDisplay :amount="result.finalFeeUsd" currency="USD" :locale="String(locale)" size="md" emphasized /></strong></div>
+                    <div class="result-summary-band__metric"><span>{{ $t('feeAccount.estimatedTotalFee') }}</span><strong><CurrencyAmountDisplay fee-precision :amount="result.finalFeeUsd" currency="USD" :locale="String(locale)" size="md" emphasized /></strong></div>
                     <div class="result-summary-band__metric"><span>{{ $t('feeAccount.reserveAmount') }}</span><strong><CurrencyAmountDisplay :amount="result.reserveAmountLabel" :currency="result.reserveAmountCurrency" :locale="String(locale)" size="md" emphasized /></strong></div>
                     <div class="result-summary-band__context">
                         <div><span>{{ $t('feeAccount.simulationNo') }}</span><strong>{{ result.simulationNo }}</strong></div>
@@ -132,7 +132,7 @@
                     </template>
                 </el-table-column>
                 <el-table-column :label="$t('feeAccount.labelAmount')" min-width="170" align="right"><template #default="scope"><CurrencyAmountDisplay :amount="scope.row.labelAmount" :currency="scope.row.labelCurrency" :locale="String(locale)" size="xs" align="end" /></template></el-table-column>
-                <el-table-column :label="$t('feeAccount.feeTotal')" min-width="165" align="right"><template #default="scope"><CurrencyAmountDisplay :amount="scope.row.finalFeeUsd" currency="USD" :locale="String(locale)" size="xs" align="end" /></template></el-table-column>
+                <el-table-column :label="$t('feeAccount.feeTotal')" min-width="165" align="right"><template #default="scope"><CurrencyAmountDisplay fee-precision :amount="scope.row.finalFeeUsd" currency="USD" :locale="String(locale)" size="xs" align="end" /></template></el-table-column>
                 <el-table-column :label="$t('feeAccount.reserveAmount')" min-width="165" align="right"><template #default="scope"><CurrencyAmountDisplay :amount="scope.row.reserveAmountLabel" :currency="scope.row.reserveAmountCurrency" :locale="String(locale)" size="xs" align="end" /></template></el-table-column>
                 <el-table-column :label="$t('feeAccount.estimatedNetSettlement')" min-width="185" align="right"><template #default="scope"><CurrencyAmountDisplay :amount="scope.row.estimatedNetSettlementUsd" currency="USD" :locale="String(locale)" size="xs" align="end" /></template></el-table-column>
                 <el-table-column prop="operatorName" :label="$t('feeAccount.operator')" width="120" align="center" />
@@ -500,7 +500,6 @@ function createExportRequestId(prefix: string) {
 .legacy-status-tag { margin-top: 6px; }
 .record-detail-panel { padding: 12px 18px 18px; background: #f8fafc; }
 .record-detail-panel h4 { margin: 0 0 10px; color: var(--simulation-ink); font-size: 13px; font-weight: 600; }
-.search-form :deep(.el-select) { width: 210px; }
 @media (max-width: 1280px) {
     .simulation-form__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .simulation-form__amount { grid-column: span 2; }

@@ -50,7 +50,7 @@
                 </div>
                 <div v-if="activeCandidates[0]" class="fixed-target__current">
                     <span>{{ t('channel.route.currentTarget') }}</span>
-                    <strong>{{ candidateChannelText(activeCandidates[0]) }}</strong>
+                    <strong><ChannelIdentity :record="activeCandidates[0]" :fallback="candidateChannelText(activeCandidates[0])" scope="ROUTE" size="detail" /></strong>
                     <span>{{ candidateMidText(activeCandidates[0]) }}</span>
                     <el-button type="danger" link :icon="Delete" @click="removeOne(activeCandidates[0])">{{ t('channel.common.delete') }}</el-button>
                 </div>
@@ -104,7 +104,7 @@
                                 <template #default="{ row }"><div class="mid-identity"><strong>{{ row.midName || row.channelMid }}</strong><span>{{ row.channelMid }}</span></div></template>
                             </el-table-column>
                             <el-table-column :label="t('channel.route.defaultTransactionCurrency')" width="108" align="center">
-                                <template #default="{ row }"><CurrencyDisplay :currency="row.defaultTransactionCurrency" :locale="String(locale)" size="xs" variant="soft" /></template>
+                                <template #default="{ row }"><CurrencyDisplay :currency="row.effectiveDefaultTransactionCurrencies?.[0] || ''" :locale="String(locale)" size="xs" variant="soft" /></template>
                             </el-table-column>
                         </el-table>
                         <div class="transfer-panel__pagination">
@@ -147,7 +147,7 @@
                         <el-table :data="selectedPageRows" row-key="midConfigId" height="280" size="small" :empty-text="t('channel.route.noSelectedMids')" @selection-change="selectedSelection = $event">
                             <el-table-column type="selection" width="40" align="center" />
                             <el-table-column :label="t('channel.route.selectedMid')" min-width="190" align="left" show-overflow-tooltip>
-                                <template #default="{ row }"><div class="mid-identity"><strong>{{ row.midName || row.channelMid || row.midConfigId }}</strong><span>{{ candidateChannelText(row) }} · {{ row.channelMid || row.midConfigId }}</span></div></template>
+                                <template #default="{ row }"><div class="mid-identity"><strong>{{ row.midName || row.channelMid || row.midConfigId }}</strong><span><ChannelIdentity :record="row" :fallback="candidateChannelText(row)" scope="ROUTE" /> · {{ row.channelMid || row.midConfigId }}</span></div></template>
                             </el-table-column>
                             <el-table-column v-if="routeType === 'PRIORITY'" :label="t('channel.route.candidatePriority')" width="104" align="center">
                                 <template #default="{ row, $index }">
@@ -190,6 +190,7 @@
 </template>
 
 <script setup lang="ts">
+import ChannelIdentity from '@/views/channel/components/ChannelIdentity.vue';
 import { computed, nextTick, reactive, ref, watch } from 'vue';
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Delete, Refresh, Search } from '@element-plus/icons-vue';
 import { CurrencyDisplay, PaymentLogoGroup, type PaymentLogoKey } from '@acquiring/shared';
@@ -336,10 +337,14 @@ function addSelected() {
 function toCandidate(mid: ChannelMidConfig, priority: number, weight?: string): PaymentRouteCandidate {
     const scope = activeScope();
     if (!scope) throw new Error('Payment scope is required');
+    const capability = mid.paymentCapabilities?.find((item) => item.paymentMethod === scope.paymentMethod
+        && (scope.paymentMethod !== 'BANK_CARD' || item.cardBrands.includes(scope.cardBrand)));
     return {
         paymentMethod: scope.paymentMethod, cardBrand: scope.cardBrand, channelId: mid.channelId, channelCode: mid.channelCode, channelName: mid.channelName,
         midConfigId: mid.id, channelMid: mid.channelMid, midName: mid.midName, paymentMethodScope: mid.paymentMethodScope,
-        currencyScope: mid.currencyScope, defaultTransactionCurrency: mid.defaultTransactionCurrency, midStatus: mid.midStatus, candidatePriority: priority, candidateWeight: weight, candidateStatus: 1,
+        currencyScope: capability?.currencyCodes.join(',') ?? mid.currencyScope,
+        defaultTransactionCurrency: capability ? capability.defaultTransactionCurrency : mid.defaultTransactionCurrency,
+        midStatus: mid.midStatus, candidatePriority: priority, candidateWeight: weight, candidateStatus: 1,
     };
 }
 

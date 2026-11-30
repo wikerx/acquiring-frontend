@@ -39,7 +39,7 @@
 
         <el-dialog :title="dialogTitle" v-model="roleDialogVisible" :width="formMode === 'create' || formMode === 'edit' ? '800px' : '560px'" append-to-body destroy-on-close>
             <el-form ref="roleFormRef" :model="roleForm" :rules="roleFormRules" label-width="90px" style="padding:0 20px">
-                <el-form-item :label="$t('system.role.roleCode')" prop="roleCode"><el-input v-model="roleForm.roleCode" :disabled="formMode === 'edit'" maxlength="80" placeholder="ROLE_XXX" /></el-form-item>
+                <el-form-item v-if="formMode === 'edit'" :label="$t('system.role.roleCode')" prop="roleCode"><el-input v-model="roleForm.roleCode" disabled maxlength="80" /></el-form-item>
                 <el-form-item :label="$t('system.role.roleName')" prop="roleName"><el-input v-model="roleForm.roleName" maxlength="100" :placeholder="$t('common.pleaseInput')" /></el-form-item>
                 <el-form-item :label="$t('system.role.dataScope')" prop="dataScope"><el-select v-model="roleForm.dataScope" style="width:100%"><el-option :label="$t('system.role.allData')" value="ALL" /><el-option :label="$t('system.role.selfData')" value="SELF" /><el-option :label="$t('system.role.customData')" value="CUSTOM" /></el-select></el-form-item>
                 <el-form-item :label="$t('system.role.sortNo')" prop="sortNo"><el-input-number v-model="roleForm.sortNo" :min="0" :max="9999" controls-position="right" /></el-form-item>
@@ -60,7 +60,7 @@
                                 <el-tag v-if="data.type === 'DIR'" size="small" class="auth-tree-tag auth-tree-tag--dir">{{ $t('system.menu.typeCatalog') }}</el-tag>
                                 <el-tag v-else-if="data.type === 'MENU'" size="small" type="success" class="auth-tree-tag">{{ $t('system.menu.typeMenu') }}</el-tag>
                                 <el-tag v-else-if="data.type === 'BTN'" size="small" type="warning" class="auth-tree-tag">{{ $t('system.menu.typeButton') }}</el-tag>
-                                <span class="auth-tree-label">{{ data.label }}</span>
+                                <span class="auth-tree-label">{{ data.labelKey ? t(data.labelKey) : data.label }}</span>
                                 <span v-if="data.code" class="auth-tree-code">{{ data.code }}</span>
                             </span>
                         </template>
@@ -90,7 +90,7 @@
                             <el-tag v-if="data.type === 'DIR'" size="small" class="auth-tree-tag auth-tree-tag--dir">{{ $t('system.menu.typeCatalog') }}</el-tag>
                             <el-tag v-else-if="data.type === 'MENU'" size="small" type="success" class="auth-tree-tag">{{ $t('system.menu.typeMenu') }}</el-tag>
                             <el-tag v-else-if="data.type === 'BTN'" size="small" type="warning" class="auth-tree-tag">{{ $t('system.menu.typeButton') }}</el-tag>
-                            <span class="auth-tree-label">{{ data.label }}</span>
+                            <span class="auth-tree-label">{{ data.labelKey ? t(data.labelKey) : data.label }}</span>
                             <span v-if="data.code" class="auth-tree-code">{{ data.code }}</span>
                         </span>
                     </template>
@@ -132,13 +132,13 @@
                             <el-tag v-if="data.type === 'DIR'" size="small" class="auth-tree-tag auth-tree-tag--dir">{{ $t('system.menu.typeCatalog') }}</el-tag>
                             <el-tag v-else-if="data.type === 'MENU'" size="small" type="success" class="auth-tree-tag">{{ $t('system.menu.typeMenu') }}</el-tag>
                             <el-tag v-else-if="data.type === 'BTN'" size="small" type="warning" class="auth-tree-tag">{{ $t('system.menu.typeButton') }}</el-tag>
-                            <span class="auth-tree-label">{{ data.label }}</span>
+                            <span class="auth-tree-label">{{ data.labelKey ? t(data.labelKey) : data.label }}</span>
                             <span v-if="data.code" class="auth-tree-code">{{ data.code }}</span>
                         </span>
                     </template>
                 </el-tree>
             </div>
-            <template #footer><div class="dialog-footer"><el-button type="primary" :loading="authSaving" @click="submitRoleAuth">{{ $t('common.confirm') }}</el-button><el-button @click="roleAuthVisible = false">{{ $t('common.cancel') }}</el-button></div></template>
+            <template #footer><div class="dialog-footer"><el-button type="primary" :loading="authSaving" :disabled="authLoading" @click="submitRoleAuth">{{ $t('common.confirm') }}</el-button><el-button @click="roleAuthVisible = false">{{ $t('common.cancel') }}</el-button></div></template>
         </el-dialog>
     </div>
 </template>
@@ -148,7 +148,7 @@ import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue';
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus';
 import { Search, Refresh, Plus, Edit, Delete, View, Key, Sort } from '@element-plus/icons-vue';
 import { useI18n } from 'vue-i18n';
-import { createRole, deleteRole, getRoleGrantTree, getRoleGrantTreeTemplate, getRoleMenus, grantRoleTree, searchRoles, updateRole, updateRoleStatus, type SysPermission, type SysRole } from '@/api/system/role';
+import { createRole, deleteRole, getRoleGrantTree, getRoleGrantTreeTemplate, getRoleMenus, grantRoleMenus, grantRoleTree, searchRoles, updateRole, updateRoleStatus, type SysPermission, type SysRole } from '@/api/system/role';
 import type { SysMenu } from '@/api/system/menu';
 import BaseDateTime from '@/components/BaseDateTime/index.vue';
 import CommonDetailDrawer from '@/components/CommonDetailDrawer.vue';
@@ -156,11 +156,12 @@ import RightToolbar from '@/components/RightToolbar/index.vue';
 import StandardTable from '@/components/StandardTable/StandardTable.vue';
 import { CommonStatus } from '@/enums/status';
 import { useUserStore } from '@/store/modules/user';
+import { alertPlatformPermissions, disputeAlertPermissions } from '@/views/channel/dispute-alert/menu';
 
-const { t } = useI18n();
+const { t, te } = useI18n();
 interface RoleRow extends SysRole { statusTag: CommonStatus; }
 interface RoleForm { roleId?: number; roleCode: string; roleName: string; dataScope: string; description: string; status: number; sortNo: number; }
-interface AuthTreeNode { id: string; label: string; code?: string; type?: 'DIR' | 'MENU' | 'BTN'; menuId?: number; permissionId?: number; children?: AuthTreeNode[]; disabled?: boolean }
+interface AuthTreeNode { id: string; label: string; labelKey?: string; code?: string; type?: 'DIR' | 'MENU' | 'BTN'; menuId?: number; permissionId?: number; children?: AuthTreeNode[]; disabled?: boolean }
 
 const statusOptions = [{ label: t('common.enable'), value: 1 }, { label: t('common.disable'), value: 0 }];
 const userStore = useUserStore();
@@ -177,6 +178,9 @@ const roleFormRef = ref<FormInstance>();
 const authTreeRef = ref<{ getCheckedKeys: (leafOnly?: boolean) => Array<string|number>; getHalfCheckedKeys: () => Array<string|number>; setCheckedKeys: (keys: Array<string|number>) => void; filter: (keyword: string) => void }>();
 const authTreeData = ref<AuthTreeNode[]>([]);
 const authCheckedKeys = ref<string[]>([]);
+const authUnlistedKeys = ref<string[]>([]);
+const authOriginalMenuIds = ref<number[]>([]);
+const authOriginalPermissionIds = ref<number[]>([]);
 const detailTreeData = ref<AuthTreeNode[]>([]); const detailCheckedKeys = ref<string[]>([]);
 const authCheckStrictly = ref(true);
 const authSelectAllChecked = ref(false);
@@ -202,23 +206,47 @@ function handleSelectionChange(s: RoleRow[]) { selectedRows.value = s; }
 async function handleAdd() { formMode.value = 'create'; activeRow.value = null; Object.assign(roleForm, { roleId: undefined, roleCode: '', roleName: '', dataScope: 'SELF', description: '', status: 1, sortNo: 100 }); authTreeData.value = []; authSelectAllChecked.value = false; authCheckStrictly.value = true; authAllExpanded.value = true; roleDialogVisible.value = true; nextTick(() => roleFormRef.value?.clearValidate()); if (!canAssignRolePermissions.value) return; try { const grant = await getRoleGrantTreeTemplate(); authTreeData.value = buildAuthTree(grant.menus || [], grant.permissions || []); await nextTick(); syncAuthSelectAll(); } catch { /* empty tree */ } }
 async function handleUpdate(row: RoleRow) { formMode.value = 'edit'; activeRow.value = row; Object.assign(roleForm, { roleId: row.roleId, roleCode: row.roleCode, roleName: row.roleName, dataScope: row.dataScope || 'SELF', description: row.description || '', status: row.status ?? 1, sortNo: row.sortNo ?? 100 }); authTreeData.value = []; authSelectAllChecked.value = false; authCheckStrictly.value = true; authAllExpanded.value = true; roleDialogVisible.value = true; nextTick(() => roleFormRef.value?.clearValidate()); if (!canAssignRolePermissions.value) return; try { const grant = await getRoleGrantTree({ roleId: row.roleId }); authTreeData.value = buildAuthTree(grant.menus || [], grant.permissions || []); await nextTick(); authTreeRef.value?.setCheckedKeys(toGrantCheckedKeys(grant.checkedMenuIds, grant.checkedPermissionIds)); syncAuthSelectAll(); } catch { /* keep empty */ } }
 async function openDetail(row: RoleRow) { activeRow.value = row; detailVisible.value = true; detailTreeData.value = []; detailCheckedKeys.value = []; try { const m = await getRoleMenus({ roleId: row.roleId }); detailTreeData.value = buildAuthTree(m.menus || []); detailCheckedKeys.value = (m.checkedMenuIds || []).map((id: number) => 'm_' + id); } catch { /* keep empty */ } }
-async function submitRoleForm() { const v = await roleFormRef.value?.validate().catch(() => false); if (!v) return; authSaving.value = true; try { if (formMode.value === 'create') { const created = await createRole({ roleCode: roleForm.roleCode.trim(), roleName: roleForm.roleName.trim(), dataScope: roleForm.dataScope, description: to(roleForm.description), sortNo: roleForm.sortNo }); if (canAssignRolePermissions.value && authTreeRef.value && created.roleId) { const selected = getSelectedGrantIds(); await grantRoleTree({ roleId: created.roleId, ...selected }); } ElMessage.success(t('common.addSuccess')); } else if (roleForm.roleId) { await updateRole({ roleId: roleForm.roleId, roleName: roleForm.roleName.trim(), dataScope: roleForm.dataScope, description: to(roleForm.description), status: roleForm.status, sortNo: roleForm.sortNo }); if (canAssignRolePermissions.value && authTreeRef.value) { const selected = getSelectedGrantIds(); await grantRoleTree({ roleId: roleForm.roleId, ...selected }); } ElMessage.success(t('common.editSuccess')); } roleDialogVisible.value = false; loadData(); } catch (e) { ElMessage.error(e instanceof Error ? e.message : t('common.saveFailed')); } finally { authSaving.value = false; } }
+async function submitRoleForm() { const v = await roleFormRef.value?.validate().catch(() => false); if (!v) return; authSaving.value = true; try { if (formMode.value === 'create') { const created = await createRole({ roleName: roleForm.roleName.trim(), dataScope: roleForm.dataScope, description: to(roleForm.description), sortNo: roleForm.sortNo }); if (canAssignRolePermissions.value && authTreeRef.value && created.roleId) { const selected = getSelectedGrantIds(); await grantRoleTree({ roleId: created.roleId, ...selected }); } ElMessage.success(t('common.addSuccess')); } else if (roleForm.roleId) { await updateRole({ roleId: roleForm.roleId, roleName: roleForm.roleName.trim(), dataScope: roleForm.dataScope, description: to(roleForm.description), status: roleForm.status, sortNo: roleForm.sortNo }); if (canAssignRolePermissions.value && authTreeRef.value) { const selected = getSelectedGrantIds(); await grantRoleTree({ roleId: roleForm.roleId, ...selected }); } ElMessage.success(t('common.editSuccess')); } roleDialogVisible.value = false; loadData(); } catch (e) { ElMessage.error(e instanceof Error ? e.message : t('common.saveFailed')); } finally { authSaving.value = false; } }
 async function handleStatusChange(row: RoleRow) { const ns = row.status === 1 ? 0 : 1; const at = ns === 1 ? t('common.enable') : t('common.disable'); try { await ElMessageBox.confirm(t('system.role.statusToggleConfirm', { action: at, name: row.roleName }), t('common.confirm'), { type: ns === 1 ? 'success' : 'warning' }); await updateRoleStatus({ roleId: row.roleId, status: ns }); ElMessage.success(t('common.success')); loadData(); } catch (e) { if (e instanceof Error) ElMessage.error(e.message); } }
 async function handleDelete(rp?: RoleRow[]) { const ts = rp ?? selectedRows.value; if (!ts.length) { ElMessage.warning(t('common.pleaseSelect')); return; } const sr = ts.filter(r => r.roleType === 'SYSTEM'); if (sr.length) { ElMessage.warning(t('system.role.systemRoleNoDelete')); return; } const ns = ts.map(r => r.roleName).join('、'); try { await ElMessageBox.confirm(t('system.role.deleteConfirm', { name: ns }), t('common.delete'), { type: 'warning' }); for (const t of ts) { await deleteRole({ roleId: t.roleId }); } ElMessage.success(t('common.deleteSuccess')); loadData(); } catch (e) { if (e instanceof Error) ElMessage.error(e.message); } }
 async function removeRole(row: RoleRow) { try { await ElMessageBox.confirm(t('system.role.deleteConfirm', { name: row.roleName }), t('common.delete'), { type: 'warning' }); await deleteRole({ roleId: row.roleId }); ElMessage.success(t('common.deleteSuccess')); loadData(); } catch (e) { if (e instanceof Error) ElMessage.error(e.message); } }
 
 async function openRoleAuth(row: RoleRow) {
-    activeRow.value = row; roleAuthVisible.value = true; authLoading.value = true; authCheckStrictly.value = true; authSelectAllChecked.value = false; authAllExpanded.value = true;
+    activeRow.value = row; roleAuthVisible.value = true; authLoading.value = true; authCheckStrictly.value = false; authSelectAllChecked.value = false; authAllExpanded.value = true;
     try {
         const grant = await getRoleGrantTree({ roleId: row.roleId });
+        if (!roleAuthVisible.value || activeRow.value?.roleId !== row.roleId) return;
         authTreeData.value = buildAuthTree(grant.menus || [], grant.permissions || []);
         authCheckedKeys.value = toGrantCheckedKeys(grant.checkedMenuIds, grant.checkedPermissionIds);
+        authOriginalMenuIds.value = ni(grant.checkedMenuIds || []);
+        authOriginalPermissionIds.value = ni(grant.checkedPermissionIds || []);
+        const visibleKeys = new Set(authTreeData.value.flatMap(collectKeys));
+        authUnlistedKeys.value = authCheckedKeys.value.filter(key => !visibleKeys.has(key));
         await nextTick(); syncAuthSelectAll();
     } catch (e) { ElMessage.error(e instanceof Error ? e.message : t('common.loadFailed')); roleAuthVisible.value = false; }
     finally { authLoading.value = false; }
 }
+const analyticsPermissionLabels: Record<string, string> = {
+    'transaction:analytics:view': 'channelAnalytics.analyticsPagePermission',
+    'transaction:analytics:overview': 'route.admin_transaction_analytics_overview_v1',
+    'transaction:analytics:merchants': 'route.admin_transaction_analytics_merchants_v1',
+    'transaction:analytics:failures': 'route.admin_transaction_analytics_failures_v1',
+    'transaction:analytics:channels': 'route.admin_transaction_analytics_channels_v1',
+    'transaction:analytics:three-ds': 'route.admin_transaction_analytics_three_ds_v1',
+};
+const alertPermissionLabels: Record<string, string> = {
+    [alertPlatformPermissions.add]: 'alertConfig.addPlatform',
+    [alertPlatformPermissions.edit]: 'alertConfig.editPlatform',
+    [alertPlatformPermissions.account]: 'alertConfig.manageAccounts',
+    [alertPlatformPermissions.credential]: 'alertConfig.manageCredentials',
+    [disputeAlertPermissions.add]: 'alertConfig.addConfiguration',
+    [disputeAlertPermissions.edit]: 'alertConfig.editConfiguration',
+    [disputeAlertPermissions.status]: 'alertConfig.toggleConfiguration',
+};
+
 function buildAuthTree(menus: SysMenu[], permissions: SysPermission[] = []): AuthTreeNode[] {
     const hiddenGrantMenuCodes = new Set(['admin_settlement_batch_v1']);
+    const resourcePermissionCodes = new Set(permissions.map(permission => permission.permissionCode));
     const menuMap = new Map<number, SysMenu>();
     const flatten = (items: SysMenu[]) => items.forEach((menu) => { menuMap.set(menu.menuId, menu); flatten(menu.children || []); });
     flatten(menus);
@@ -231,43 +259,62 @@ function buildAuthTree(menus: SysMenu[], permissions: SysPermission[] = []): Aut
         if (!menu) return;
         permissionMap.set(menu.menuId, [...(permissionMap.get(menu.menuId) || []), permission]);
     });
+    const showMenu = (menu: SysMenu) => {
+        if (hiddenGrantMenuCodes.has(menu.menuCode || '')) return false;
+        const code = menu.permissionCode || '';
+        return menu.menuType !== 'BUTTON' || (Boolean(alertPermissionLabels[code]) && !resourcePermissionCodes.has(code));
+    };
     const build = (items: SysMenu[]): AuthTreeNode[] => items
-        .filter((menu) => menu.menuType !== 'BUTTON' && !hiddenGrantMenuCodes.has(menu.menuCode || ''))
+        .filter(showMenu)
         .map((menu) => {
             const children = build(menu.children || []);
             const permissionChildren = (permissionMap.get(menu.menuId) || []).map((permission) => ({
                 id: 'p_' + permission.permissionId,
                 label: permission.permissionName || permission.permissionCode,
+                labelKey: alertPermissionLabels[permission.permissionCode] || analyticsPermissionLabels[permission.permissionCode],
                 code: '(' + permission.permissionCode + ')',
                 type: 'BTN' as const,
                 permissionId: permission.permissionId,
             }));
             const allChildren = [...children, ...permissionChildren];
+            const labelKey = alertPermissionLabels[menu.permissionCode || ''] || `route.${menu.menuCode}`;
             return {
                 id: 'm_' + menu.menuId,
+                labelKey: te(labelKey) ? labelKey : undefined,
                 label: menu.menuName || '',
                 code: menu.permissionCode ? '(' + menu.permissionCode + ')' : undefined,
-                type: (menu.menuType === 'CATALOG' ? 'DIR' : 'MENU') as 'DIR' | 'MENU',
+                type: menu.menuType === 'CATALOG' ? 'DIR' : menu.menuType === 'BUTTON' ? 'BTN' : 'MENU',
                 menuId: menu.menuId,
                 children: allChildren.length ? allChildren : undefined,
             };
         });
     return build(menus);
 }
-function getSelectedGrantIds() {
+function getSelectedGrantIds(unlistedKeys: string[] = []) {
     const checked = authTreeRef.value?.getCheckedKeys() || [];
     const halfChecked = authTreeRef.value?.getHalfCheckedKeys() || [];
-    const allKeys = [...checked, ...halfChecked].map(String);
+    const allKeys = [...checked, ...halfChecked, ...unlistedKeys].map(String);
     return {
         menuIds: ni(allKeys.filter(key => key.startsWith('m_')).map(key => Number(key.slice(2)))),
         permissionIds: ni(allKeys.filter(key => key.startsWith('p_')).map(key => Number(key.slice(2)))),
     };
 }
 async function submitRoleAuth() {
-    if (!activeRow.value || authSaving.value) return; authSaving.value = true;
+    if (!activeRow.value || !authTreeRef.value || authLoading.value || authSaving.value) return;
+    const { roleId } = activeRow.value;
+    authSaving.value = true;
     try {
-        const selected = getSelectedGrantIds();
-        await grantRoleTree({ roleId: activeRow.value.roleId, ...selected });
+        const selected = getSelectedGrantIds(authUnlistedKeys.value);
+        const originalPermissions = new Set(authOriginalPermissionIds.value);
+        const resourcePermissionsUnchanged = selected.permissionIds.length === originalPermissions.size
+            && selected.permissionIds.every(id => originalPermissions.has(id));
+        const selectedMenus = new Set(selected.menuIds);
+        const retainsExistingMenus = authOriginalMenuIds.value.every(id => selectedMenus.has(id));
+        if (retainsExistingMenus && resourcePermissionsUnchanged && userStore.hasPermission('system:role:assign-menu')) {
+            await grantRoleMenus({ roleId, menuIds: selected.menuIds });
+        } else {
+            await grantRoleTree({ roleId, ...selected });
+        }
         ElMessage.success(t('common.saveSuccess')); roleAuthVisible.value = false; loadData();
     } catch (e) { ElMessage.error(e instanceof Error ? e.message : t('common.saveFailed')); }
     finally { authSaving.value = false; }

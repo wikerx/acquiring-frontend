@@ -9,7 +9,7 @@
             <el-form-item :label="t('monitor.workbench.fields.transactionId')"><el-input v-model.trim="query.transactionId" clearable @keyup.enter="handleSearch" /></el-form-item>
             <el-form-item :label="t('monitor.workbench.fields.service')"><el-input v-model.trim="query.serviceName" clearable @keyup.enter="handleSearch" /></el-form-item>
             <el-form-item :label="t('monitor.workbench.fields.level')">
-                <el-select v-model="query.level" clearable :placeholder="t('common.pleaseSelect')" style="width: 140px">
+                <el-select v-model="query.level" clearable :placeholder="t('common.pleaseSelect')" >
                     <el-option label="INFO" value="INFO" />
                     <el-option label="WARN" value="WARN" />
                     <el-option label="ERROR" value="ERROR" />
@@ -147,7 +147,6 @@ function logRowKey(row: StructuredLogItem) {
 </script>
 
 <style scoped>
-.search-form :deep(.el-input) { width: 205px; }
 .monitor-log-page__error { margin-bottom: 16px; }
 .monitor-log-page__advanced { margin-top: -8px; }
 .monitor-log-page__count { display: inline-flex; align-items: center; min-height: 28px; color: var(--el-text-color-secondary); font-size: 12px; }

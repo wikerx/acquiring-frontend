@@ -166,9 +166,9 @@
             </el-table-column>
             <el-table-column :label="t('transaction.fields.labelAmount')" min-width="180" align="right"><template #default="{ row }"><CurrencyAmountDisplay :amount="row.labelAmount" :currency="row.labelCurrency" :exponent="row.labelCurrencyExponent" :locale="String(locale)" align="end" emphasized /></template></el-table-column>
             <el-table-column v-if="props.kind === 'transaction'" :label="t('transaction.settlement.clearingComposition')" min-width="230" align="center">
-                <template #default="{ row }"><div class="candidate-composition"><span>{{ t('transaction.settlement.grossLabelAmount') }} <b><CurrencyAmountDisplay :amount="row.grossLabelAmount" :currency="row.labelCurrency" :exponent="row.labelCurrencyExponent" :locale="String(locale)" size="xs" /></b></span><span>{{ t('transaction.settlement.platformFeeAmount') }} <b><CurrencyAmountDisplay :amount="row.platformFeeAmount" :currency="row.labelCurrency" :exponent="row.labelCurrencyExponent" :locale="String(locale)" size="xs" /></b></span><span>{{ t('transaction.settlement.reserveAmount') }} <b><CurrencyAmountDisplay :amount="row.reserveAmount" :currency="row.labelCurrency" :exponent="row.labelCurrencyExponent" :locale="String(locale)" size="xs" /></b></span></div></template>
+                <template #default="{ row }"><div class="candidate-composition"><span>{{ t('transaction.settlement.grossLabelAmount') }} <b><CurrencyAmountDisplay :amount="row.grossLabelAmount" :currency="row.labelCurrency" :exponent="row.labelCurrencyExponent" :locale="String(locale)" size="xs" /></b></span><span>{{ t('transaction.settlement.platformFeeAmount') }} <b><CurrencyAmountDisplay v-if="row.platformFeeAmount != null" fee-precision :amount="row.platformFeeAmount" :currency="row.labelCurrency" :exponent="row.labelCurrencyExponent" :locale="String(locale)" size="xs" /><span v-else>{{ clearingFeeStateText(String(locale), 'CLEARED', row.feeEvaluationStatus, row.candidateStatus) }}</span></b></span><span>{{ t('transaction.settlement.reserveAmount') }} <b><CurrencyAmountDisplay :amount="row.reserveAmount" :currency="row.labelCurrency" :exponent="row.labelCurrencyExponent" :locale="String(locale)" size="xs" /></b></span></div></template>
             </el-table-column>
-            <el-table-column v-else :label="t('transaction.settlement.reserveActionAmount')" min-width="198" align="right"><template #default="{ row }"><div class="candidate-action"><span>{{ enumText('reserveActionTypeValue', row.reserveActionType) }}</span><CurrencyAmountDisplay :amount="row.reserveActionAmount" :currency="row.labelCurrency" :exponent="row.labelCurrencyExponent" :locale="String(locale)" align="end" emphasized /></div></template></el-table-column>
+            <el-table-column v-else :label="t('transaction.settlement.reserveActionAmount')" min-width="198" align="right"><template #default="{ row }"><div class="candidate-action"><span class="candidate-action__label">{{ enumText('reserveActionTypeValue', row.reserveActionType) }}</span><CurrencyAmountDisplay :amount="row.reserveActionAmount" :currency="row.labelCurrency" :exponent="row.labelCurrencyExponent" :locale="String(locale)" align="end" emphasized /></div></template></el-table-column>
             <el-table-column v-if="props.kind === 'reserve'" prop="reserveNo" :label="t('transaction.settlement.reserveNo')" min-width="190" align="center" show-overflow-tooltip />
             <el-table-column v-if="props.kind === 'reserve'" :label="t('transaction.settlement.reserveStatus')" min-width="126" align="center"><template #default="{ row }">{{ reserveStatusText(row.reserveStatus) }}</template></el-table-column>
             <el-table-column v-if="props.kind === 'reserve'" :label="t('transaction.settlement.remainingAmount')" min-width="180" align="right"><template #default="{ row }"><CurrencyAmountDisplay :amount="row.remainingAmount" :currency="row.labelCurrency" :exponent="row.labelCurrencyExponent" :locale="String(locale)" align="end" emphasized /></template></el-table-column>
@@ -212,7 +212,7 @@
                 <el-descriptions-item :label="t('transaction.settlement.sourceRevision')">{{ detail.sourceRevision }}</el-descriptions-item>
                 <template v-if="props.kind === 'transaction'">
                     <el-descriptions-item :label="t('transaction.settlement.grossLabelAmount')"><CurrencyAmountDisplay :amount="detail.grossLabelAmount" :currency="detail.labelCurrency" :exponent="detail.labelCurrencyExponent" :locale="String(locale)" /></el-descriptions-item>
-                    <el-descriptions-item :label="t('transaction.settlement.platformFeeAmount')"><CurrencyAmountDisplay :amount="detail.platformFeeAmount" :currency="detail.labelCurrency" :exponent="detail.labelCurrencyExponent" :locale="String(locale)" /></el-descriptions-item>
+                    <el-descriptions-item :label="t('transaction.settlement.platformFeeAmount')"><CurrencyAmountDisplay v-if="detail.platformFeeAmount != null" fee-precision :amount="detail.platformFeeAmount" :currency="detail.labelCurrency" :exponent="detail.labelCurrencyExponent" :locale="String(locale)" /><span v-else>{{ clearingFeeStateText(String(locale), 'CLEARED', detail.feeEvaluationStatus, detail.candidateStatus) }}</span><el-button v-if="detail.sourceTransactionId" link type="primary" @click="openTransaction(detail)">{{ transactionFeeText(String(locale), 'parts') }}</el-button></el-descriptions-item>
                     <el-descriptions-item :label="t('transaction.settlement.reserveAmount')"><CurrencyAmountDisplay :amount="detail.reserveAmount" :currency="detail.labelCurrency" :exponent="detail.labelCurrencyExponent" :locale="String(locale)" /></el-descriptions-item>
                     <el-descriptions-item :label="t('transaction.settlement.candidateNetAmount')"><CurrencyAmountDisplay :amount="detail.netSettlementAmount" :currency="detail.labelCurrency" :exponent="detail.labelCurrencyExponent" :locale="String(locale)" emphasized /></el-descriptions-item>
                     <el-descriptions-item :label="t('transaction.settlement.feeEvaluationStatus')">{{ feeEvaluationText(detail.feeEvaluationStatus) }}</el-descriptions-item>
@@ -236,6 +236,13 @@
                 <el-descriptions-item :label="t('transaction.fields.transactionDateTime')"><BaseDateTime :value="detail.sourceTransactionDateTime" /></el-descriptions-item>
                 <el-descriptions-item :label="t('common.updateTime')"><BaseDateTime :value="detail.updateTime" /></el-descriptions-item>
             </el-descriptions>
+            <TransactionFeeBreakdown
+                v-if="feeStatement"
+                :facts="feeStatement"
+                :transaction-id="detail?.sourceTransactionId"
+                :transaction-type="detail?.transactionType"
+                :locale="String(locale)"
+            />
         </el-drawer>
 
         <el-dialog v-if="!props.readOnly" v-model="submitVisible" :title="t('transaction.settlement.submitReview')" width="620px" destroy-on-close>
@@ -265,13 +272,19 @@
 </template>
 
 <script setup lang="ts">
+import { getClearingRecordDetail } from '@/api/transaction';
+import { useUserStore } from '@/store/modules/user';
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { Plus, View } from '@element-plus/icons-vue';
 import { ElMessage } from 'element-plus';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 import {
+    TransactionFeeBreakdown,
+    useTransactionFeeStatement,
     CurrencyAmountDisplay,
+    clearingFeeStateText,
+    transactionFeeText,
     CurrencyDisplay,
     DirectionTag,
     getPaymentLogo,
@@ -325,8 +338,8 @@ const rows = ref<SettlementCandidate[]>([]);
 const selection = ref<SettlementCandidate[]>([]);
 const total = ref(0);
 const eligibleRange = ref<[string, string]>(defaultDateRange());
-const transactionRange = ref<string[]>([]);
-const expectedReleaseRange = ref<string[]>([]);
+const transactionRange = ref<string[] | null>([]);
+const expectedReleaseRange = ref<string[] | null>([]);
 const paymentTypeOptions = ref<SelectOption[]>(fallbackPaymentMethodOptions(t));
 const paymentMethodOptions = ref<SelectOption[]>(fallbackCardBrandOptions());
 const selectedPaymentTypeLogoKeys = computed(() => selectedDimensionLogoKeys(
@@ -423,8 +436,8 @@ function requestQuery(): SettlementCandidateQuery {
         merchantId: query.merchantId || undefined,
         sourceTransactionId: query.sourceTransactionId || undefined,
         merchantOrderNo: query.merchantOrderNo || undefined,
-        beginTransactionTime: transactionRange.value[0] || undefined,
-        endTransactionTime: transactionRange.value[1] || undefined,
+        beginTransactionTime: transactionRange.value?.[0] || undefined,
+        endTransactionTime: transactionRange.value?.[1] || undefined,
         paymentType: query.paymentType || undefined,
         paymentMethod: query.paymentMethod || undefined,
         transactionType: query.transactionType || undefined,
@@ -433,8 +446,8 @@ function requestQuery(): SettlementCandidateQuery {
         sourceRevision: query.sourceRevision || undefined,
         reserveNo: props.kind === 'reserve' ? query.reserveNo || undefined : undefined,
         reserveStatus: props.kind === 'reserve' ? query.reserveStatus || undefined : undefined,
-        beginExpectedReleaseDate: props.kind === 'reserve' ? expectedReleaseRange.value[0] || undefined : undefined,
-        endExpectedReleaseDate: props.kind === 'reserve' ? expectedReleaseRange.value[1] || undefined : undefined,
+        beginExpectedReleaseDate: props.kind === 'reserve' ? expectedReleaseRange.value?.[0] || undefined : undefined,
+        endExpectedReleaseDate: props.kind === 'reserve' ? expectedReleaseRange.value?.[1] || undefined : undefined,
         due: props.kind === 'reserve' ? query.due : undefined,
         frozen: props.kind === 'reserve' ? query.frozen : undefined,
         minRemainingAmount: props.kind === 'reserve' ? query.minRemainingAmount || undefined : undefined,
@@ -606,6 +619,14 @@ function candidateSelectable(row: SettlementCandidate) {
 function handleSelectionChange(value: SettlementCandidate[]) {
     selection.value = value;
 }
+const feeUser = useUserStore();
+const feeStatement = useTransactionFeeStatement(() => {
+    if (!detailVisible.value || !detail.value || !(feeUser.hasPermission('clearing:record:detail') && props.kind === 'transaction')) return null;
+    return {
+        transactionId: detail.value.sourceTransactionId,
+        transactionDateTime: detail.value.sourceTransactionDateTime,
+    };
+}, getClearingRecordDetail);
 </script>
 
 <style scoped>
@@ -623,8 +644,7 @@ function handleSelectionChange(value: SettlementCandidate[]) {
 .candidate-search-panel :deep(.transaction-search .el-form-item__content) { min-width: 0; }
 .candidate-search-panel :deep(.transaction-search .el-input),
 .candidate-search-panel :deep(.transaction-search .el-select),
-.candidate-search-panel :deep(.transaction-search .el-input-number),
-.candidate-search-panel :deep(.transaction-search .el-date-editor) { width: 100%; max-width: 100%; }
+.candidate-search-panel :deep(.transaction-search .el-input-number) { width: 100%; max-width: 100%; }
 .candidate-search-panel :deep(.transaction-search__advanced) { margin-top: 10px; padding-top: 10px; }
 .candidate-search-panel :deep(.transaction-search__actions--inline) {
     align-self: center;
@@ -638,7 +658,6 @@ function handleSelectionChange(value: SettlementCandidate[]) {
 .candidate-search-panel :deep(.candidate-range-filter) { grid-column: span 2; }
 .candidate-search-panel :deep(.candidate-eligible-filter) { width: 100%; max-width: 100%; }
 .candidate-search-panel :deep(.candidate-eligible-filter .el-form-item__content) { flex: 1 1 auto; width: auto; max-width: 320px; }
-.candidate-search-panel :deep(.candidate-eligible-filter .el-date-editor) { width: 100%; }
 .settlement-list-page--embedded { min-height: 0; padding: 14px 0 0; background: transparent; }
 .settlement-list-page--read-only .candidate-toolbar { justify-content: flex-end; }
 .fixed-status-field :deep(.el-form-item__content) { min-height: 32px; align-items: center; }
@@ -646,10 +665,10 @@ function handleSelectionChange(value: SettlementCandidate[]) {
 .candidate-payment-option > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .settlement-dialog-form { margin-top: 20px; }
 .settlement-dialog-form :deep(.el-date-editor) { width: 100%; }
-.candidate-action span, .candidate-composition span, small { color: var(--el-text-color-secondary); font-size: 12px; }
+.candidate-action__label, .candidate-composition > span, small { color: var(--el-text-color-secondary); font-size: 12px; }
 .candidate-composition { display: grid; gap: 2px; }
-.candidate-composition span { display: flex; justify-content: space-between; gap: 8px; }
-.candidate-composition b { color: var(--el-text-color-regular); font-weight: 600; font-variant-numeric: tabular-nums; }
+.candidate-composition > span { display: flex; justify-content: space-between; gap: 8px; }
+.candidate-composition > span > b { color: var(--el-text-color-regular); font-weight: 600; font-variant-numeric: tabular-nums; }
 .candidate-action { display: grid; gap: 2px; }
 .candidate-merchant { display: block; text-align: center; }
 @media (max-width: 1360px) {

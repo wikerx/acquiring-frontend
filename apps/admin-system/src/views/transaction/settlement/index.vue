@@ -39,7 +39,7 @@
                 </el-select>
             </el-form-item>
             <template #time>
-                <el-form-item :label="t('transaction.settlement.businessDate')" class="transaction-time-form-item">
+                <el-form-item :label="t('transaction.settlement.businessDate')" class="transaction-date-form-item">
                     <el-date-picker
                         v-model="dateRange"
                         type="daterange"
@@ -284,7 +284,19 @@
                         </div>
                         <el-table v-if="batchSummaryRows.length || batchSummaryLoading" v-loading="batchSummaryLoading" :data="batchSummaryRows" size="small" border>
                             <el-table-column :label="t('transaction.settlement.paymentTypeMethod')" min-width="210" align="center"><template #default="{ row }"><PaymentMethodDisplay :payment-types="dimensionItems('paymentTypeValue', row.paymentType)" :payment-methods="dimensionItems('paymentMethodValue', row.paymentMethod)" /></template></el-table-column>
-                            <el-table-column :label="t('transaction.fields.transactionType')" min-width="170" align="center"><template #default="{ row }"><TransactionTypeDisplay :value="row.transactionType" :label="enumText('transactionTypeValue', row.transactionType)" /></template></el-table-column>
+                            <el-table-column :label="t('transaction.fields.transactionType')" min-width="170" align="center">
+                                <template #default="{ row }">
+                                    <div class="settlement-summary__transaction-types">
+                                        <TransactionTypeDisplay
+                                            v-for="type in summaryTransactionTypes(row, activeDetailBatch?.batchType)"
+                                            :key="type"
+                                            :value="type"
+                                            :label="enumText('transactionTypeValue', type)"
+                                        />
+                                        <span v-if="!summaryTransactionTypes(row, activeDetailBatch?.batchType).length">-</span>
+                                    </div>
+                                </template>
+                            </el-table-column>
                             <el-table-column :label="t('transaction.settlement.resultItemType')" min-width="150" align="center"><template #default="{ row }">{{ enumText('resultItemTypeValue', row.resultItemType) }}</template></el-table-column>
                             <el-table-column :label="t('transaction.clearing.feeCategory')" min-width="130" align="center"><template #default="{ row }">{{ enumText('feeCategoryValue', row.feeCategory) }}</template></el-table-column>
                             <el-table-column :label="t('transaction.clearing.direction')" width="96" align="center"><template #default="{ row }"><DirectionTag :direction="row.direction" :label="enumText('directionValue', row.direction)" /></template></el-table-column>
@@ -314,10 +326,10 @@
 
                     <el-tab-pane v-if="canViewTransactionItems" name="transactions" lazy>
                         <template #label><span class="settlement-tab-label"><el-icon><Memo /></el-icon>{{ t('transaction.settlement.transactionItems') }}</span></template>
-                        <div class="settlement-detail__toolbar settlement-detail__toolbar--wrap">
+                        <div class="settlement-detail__toolbar settlement-detail__toolbar--wrap admin-date-filter-toolbar">
                             <el-input v-model.trim="transactionMerchantOrderNoFilter" clearable :placeholder="t('transaction.settlement.merchantOrderNo')" @keyup.enter="searchTransactionItems" />
                             <el-input v-model.trim="transactionIdFilter" clearable :placeholder="t('transaction.fields.transactionId')" @keyup.enter="searchTransactionItems" />
-                            <el-date-picker v-model="transactionTimeRange" type="datetimerange" value-format="YYYY-MM-DDTHH:mm:ss" clearable :range-separator="t('common.to')" :start-placeholder="t('common.startTime')" :end-placeholder="t('common.endTime')" />
+                            <AdminDateRangeFilter v-model="transactionTimeRange" type="datetimerange" :label="t('transaction.fields.transactionDateTime')" :help="t('transaction.settlement.sourceTransactionTimeHelp')" />
                             <el-button type="primary" :icon="Search" @click="searchTransactionItems">{{ t('common.search') }}</el-button>
                             <el-button :icon="RefreshLeft" @click="resetTransactionItemsFilter">{{ t('common.reset') }}</el-button>
                             <el-button v-if="canExportTransactionItems" type="warning" plain :icon="Download" :loading="transactionExporting" @click="exportTransactionItems">{{ t('common.export') }}</el-button>
@@ -338,7 +350,7 @@
 
                     <el-tab-pane v-if="canViewReserveItems" name="reserves" lazy>
                         <template #label><span class="settlement-tab-label"><el-icon><Lock /></el-icon>{{ t('transaction.settlement.reserveItems') }}</span></template>
-                        <div class="settlement-detail__toolbar settlement-detail__toolbar--wrap">
+                        <div class="settlement-detail__toolbar settlement-detail__toolbar--wrap admin-date-filter-toolbar">
                             <el-input v-model.trim="reserveActionNoFilter" clearable :placeholder="t('transaction.settlement.reserveActionNo')" @keyup.enter="searchReserveItems" />
                             <el-input v-model.trim="reserveNoFilter" clearable :placeholder="t('transaction.settlement.reserveNo')" @keyup.enter="searchReserveItems" />
                             <el-input v-model.trim="reserveMerchantOrderNoFilter" clearable :placeholder="t('transaction.settlement.merchantOrderNo')" @keyup.enter="searchReserveItems" />
@@ -346,8 +358,8 @@
                             <el-select v-model="reserveStatusFilter" clearable filterable :placeholder="t('transaction.settlement.reserveStatus')"><el-option v-for="value in reserveStatuses" :key="value" :label="enumText('reserveStatusValue', value)" :value="value" /></el-select>
                             <el-select v-model="reserveActionTypeFilter" clearable filterable :placeholder="t('transaction.settlement.reserveActionType')"><el-option v-for="value in reserveActionTypes" :key="value" :label="enumText('reserveActionTypeValue', value)" :value="value" /></el-select>
                             <el-input v-model.trim="reserveCurrencyFilter" clearable maxlength="3" :placeholder="t('transaction.settlement.currency')" />
-                            <el-date-picker v-model="reserveTransactionTimeRange" type="datetimerange" value-format="YYYY-MM-DDTHH:mm:ss" clearable :range-separator="t('common.to')" :start-placeholder="t('common.startTime')" :end-placeholder="t('common.endTime')" />
-                            <el-date-picker v-model="reserveExpectedReleaseDateRange" type="daterange" value-format="YYYY-MM-DD" clearable :range-separator="t('common.to')" :start-placeholder="t('common.startTime')" :end-placeholder="t('common.endTime')" />
+                            <AdminDateRangeFilter v-model="reserveTransactionTimeRange" type="datetimerange" :label="t('transaction.fields.transactionDateTime')" :help="t('transaction.settlement.sourceTransactionTimeHelp')" />
+                            <AdminDateRangeFilter v-model="reserveExpectedReleaseDateRange" type="daterange" :label="t('transaction.settlement.expectedReleaseDate')" :help="t('transaction.settlement.expectedReleaseDateHelp')" />
                             <el-button type="primary" :icon="Search" @click="searchReserveItems">{{ t('common.search') }}</el-button>
                             <el-button :icon="RefreshLeft" @click="resetReserveItemsFilter">{{ t('common.reset') }}</el-button>
                             <el-button v-if="canExportReserveItems" type="warning" plain :icon="Download" :loading="reserveExporting" @click="exportReserveItems">{{ t('common.export') }}</el-button>
@@ -378,14 +390,21 @@
                 <div><span>{{ t('transaction.fields.transactionId') }}</span><strong>{{ selectedTransaction?.sourceTransactionId || '-' }}</strong></div>
                 <div><span>{{ t('transaction.settlement.merchantOrderNo') }}</span><strong>{{ selectedTransaction?.merchantOrderNo || '-' }}</strong></div>
             </div>
+            <TransactionFeeBreakdown
+                v-if="feeStatement"
+                :facts="feeStatement"
+                :transaction-id="selectedTransaction?.sourceTransactionId"
+                :transaction-type="selectedTransaction?.transactionType"
+                :locale="String(locale)"
+            />
             <el-table v-loading="componentLoading" :data="componentRows" border size="small">
                 <el-table-column prop="settlementResultItemNo" :label="t('transaction.settlement.resultItemNo')" min-width="210" fixed="left" align="center" show-overflow-tooltip />
                 <el-table-column :label="t('transaction.settlement.resultItemType')" min-width="150" align="center"><template #default="{ row }">{{ enumText('resultItemTypeValue', row.resultItemType) }}</template></el-table-column>
                 <el-table-column :label="t('transaction.clearing.feeCategory')" min-width="140" align="center"><template #default="{ row }">{{ enumText('feeCategoryValue', row.feeCategory) }}</template></el-table-column>
                 <el-table-column :label="t('transaction.clearing.direction')" width="96" align="center"><template #default="{ row }"><DirectionTag :direction="row.direction" :label="enumText('directionValue', row.direction)" /></template></el-table-column>
-                <el-table-column :label="t('transaction.settlement.sourceAmount')" min-width="150" align="right"><template #default="{ row }">{{ exactMoney(row.sourceAmount, row.sourceCurrency, row.sourceCurrencyExponent) }}</template></el-table-column>
+                <el-table-column :label="t('transaction.settlement.sourceAmount')" min-width="150" align="right"><template #default="{ row }">{{ exactMoney(row.sourceAmountExact ?? row.sourceAmount, row.sourceCurrency, row.sourceCurrencyExponent) }}</template></el-table-column>
                 <el-table-column :label="t('transaction.settlement.directRate')" min-width="150" align="right"><template #default="{ row }">{{ rateText(row.directRate, String(locale)) }}</template></el-table-column>
-                <el-table-column :label="t('transaction.settlement.targetAmount')" min-width="150" align="right"><template #default="{ row }">{{ exactMoney(row.targetAmount, row.targetCurrency, row.targetCurrencyExponent) }}</template></el-table-column>
+                <el-table-column :label="t('transaction.settlement.targetAmount')" min-width="150" align="right"><template #default="{ row }">{{ exactMoney(row.targetAmountExact ?? row.targetAmount, row.targetCurrency, row.targetCurrencyExponent) }}</template></el-table-column>
                 <el-table-column :label="t('transaction.settlement.appliedLimit')" width="120" align="center"><template #default="{ row }">{{ enumText('appliedLimitValue', row.appliedLimit) }}</template></el-table-column>
             </el-table>
             <el-empty v-if="!componentLoading && !componentRows.length" :description="t('transaction.settlement.componentEmpty')" />
@@ -421,14 +440,19 @@
 </template>
 
 <script setup lang="ts">
+import { getClearingRecordDetail } from '@/api/transaction';
+import AdminDateRangeFilter from '@/components/AdminDateRangeFilter.vue';
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { DataAnalysis, Document, Download, Lock, Memo, RefreshLeft, Search, Tickets } from '@element-plus/icons-vue';
 import {
+    TransactionFeeBreakdown,
+    useTransactionFeeStatement,
     CurrencyDisplay,
     DirectionTag,
     downloadSettlementVoucherPdf,
     formatSettlementVoucherAmount,
+    formatSettlementVoucherFeeAmount,
     formatSettlementVoucherRate,
     PaymentMethodDisplay,
     SettlementVoucher,
@@ -543,7 +567,7 @@ const transactionItemsPage = ref(1);
 const transactionItemsPageSize = ref(10);
 const transactionIdFilter = ref('');
 const transactionMerchantOrderNoFilter = ref('');
-const transactionTimeRange = ref<[string, string] | []>([]);
+const transactionTimeRange = ref<[string, string] | [] | null>([]);
 const reserveItemsLoading = ref(false);
 const reserveExporting = ref(false);
 const reserveItems = ref<SettlementReserveItem[]>([]);
@@ -557,8 +581,8 @@ const reserveTransactionIdFilter = ref('');
 const reserveStatusFilter = ref('');
 const reserveActionTypeFilter = ref('');
 const reserveCurrencyFilter = ref('');
-const reserveTransactionTimeRange = ref<[string, string] | []>([]);
-const reserveExpectedReleaseDateRange = ref<[string, string] | []>([]);
+const reserveTransactionTimeRange = ref<[string, string] | [] | null>([]);
+const reserveExpectedReleaseDateRange = ref<[string, string] | [] | null>([]);
 const componentVisible = ref(false);
 const componentLoading = ref(false);
 const componentRows = ref<SettlementResultItem[]>([]);
@@ -847,8 +871,8 @@ function transactionItemQuery() {
         sourceDetailType: 'TRANSACTION_CLEARING' as const,
         sourceTransactionId: transactionIdFilter.value || undefined,
         merchantOrderNo: transactionMerchantOrderNoFilter.value || undefined,
-        beginTransactionTime: transactionTimeRange.value[0] || undefined,
-        endTransactionTime: transactionTimeRange.value[1] || undefined,
+        beginTransactionTime: transactionTimeRange.value?.[0] || undefined,
+        endTransactionTime: transactionTimeRange.value?.[1] || undefined,
         beginBusinessDate: batch?.businessDate || dateRange.value[0],
         endBusinessDate: batch?.businessDate || dateRange.value[1],
         pageNo: transactionItemsPage.value,
@@ -914,10 +938,10 @@ function reserveItemQuery() {
         reserveStatus: reserveStatusFilter.value || undefined,
         actionType: reserveActionTypeFilter.value || undefined,
         currency: reserveCurrencyFilter.value.toUpperCase() || undefined,
-        beginTransactionTime: reserveTransactionTimeRange.value[0] || undefined,
-        endTransactionTime: reserveTransactionTimeRange.value[1] || undefined,
-        beginExpectedReleaseDate: reserveExpectedReleaseDateRange.value[0] || undefined,
-        endExpectedReleaseDate: reserveExpectedReleaseDateRange.value[1] || undefined,
+        beginTransactionTime: reserveTransactionTimeRange.value?.[0] || undefined,
+        endTransactionTime: reserveTransactionTimeRange.value?.[1] || undefined,
+        beginExpectedReleaseDate: reserveExpectedReleaseDateRange.value?.[0] || undefined,
+        endExpectedReleaseDate: reserveExpectedReleaseDateRange.value?.[1] || undefined,
         beginBusinessDate: batch?.businessDate || dateRange.value[0],
         endBusinessDate: batch?.businessDate || dateRange.value[1],
         pageNo: reserveItemsPage.value,
@@ -1109,6 +1133,11 @@ function dimensionItems(group: string, value?: string) {
     return value ? [{ value, label: enumText(group, value) }] : [];
 }
 
+function summaryTransactionTypes(row: SettlementResultSummaryLine, batchType?: string) {
+    if (batchType === 'RESERVE_RELEASE') return row.originalTransactionTypes || [];
+    return row.transactionType ? [row.transactionType] : [];
+}
+
 function translateSettlementFormula(key: string) {
     return t(key);
 }
@@ -1182,7 +1211,8 @@ function canRequestReversal(row: SettlementBatchSummary) {
 function buildBatchVoucher(value: SettlementBatchDetail): SettlementVoucherDocument {
     const batch = value.batch;
     const voucherLocale = documentLocale.value;
-    const reserveBatch = batch.batchType === 'RESERVE_RELEASE' || batch.batchType === 'ADJUSTMENT';
+    const reserveRelease = batch.batchType === 'RESERVE_RELEASE';
+    const reserveBatch = reserveRelease || batch.batchType === 'ADJUSTMENT';
     return {
         system: 'admin',
         locale: voucherLocale,
@@ -1279,7 +1309,8 @@ function buildBatchVoucher(value: SettlementBatchDetail): SettlementVoucherDocum
                     paymentTypeLabel: enumText('paymentTypeValue', row.paymentType),
                     paymentMethodLabel: enumText('paymentMethodValue', row.paymentMethod),
                 },
-                transactionType: enumText('transactionTypeValue', row.transactionType),
+                transactionType: summaryTransactionTypes(row, batch.batchType)
+                    .map((type) => enumText('transactionTypeValue', type)).join(' / ') || '-',
                 resultItemType: summaryItemText(row.resultItemType, row.feeCategory),
                 direction: {
                     cellType: 'direction',
@@ -1289,12 +1320,12 @@ function buildBatchVoucher(value: SettlementBatchDetail): SettlementVoucherDocum
                 sourceAmount: {
                     cellType: 'money',
                     currency: row.sourceCurrency,
-                    amount: formatSettlementVoucherAmount(row.sourceAmount, voucherLocale, row.sourceCurrencyExponent),
+                    amount: formatSettlementVoucherFeeAmount(row.sourceAmountExact ?? row.sourceAmount, voucherLocale, row.sourceCurrencyExponent),
                 },
                 targetAmount: {
                     cellType: 'money',
                     currency: row.targetCurrency,
-                    amount: formatSettlementVoucherAmount(row.targetAmount, voucherLocale, row.targetCurrencyExponent),
+                    amount: formatSettlementVoucherFeeAmount(row.targetAmountExact ?? row.targetAmount, voucherLocale, row.targetCurrencyExponent),
                 },
             })),
         },
@@ -1407,6 +1438,14 @@ onMounted(async () => {
 });
 
 watch(locale, () => void loadDimensionDictionaries());
+const feeStatement = useTransactionFeeStatement(() => {
+    if (!componentVisible.value || !selectedTransaction.value || !(userStore.hasPermission('clearing:record:detail'))) return null;
+    return {
+        transactionId: selectedTransaction.value.sourceTransactionId,
+        transactionDateTime: selectedTransaction.value.sourceTransactionDateTime,
+        settlementBatchNo: selectedTransaction.value.settlementBatchNo,
+    };
+}, getClearingRecordDetail);
 </script>
 
 <style scoped>
@@ -1450,6 +1489,18 @@ watch(locale, () => void loadDimensionDictionaries());
 .settlement-detail__tab-head strong {
     color: #1d2939;
     font-size: 14px;
+}
+
+.settlement-summary__transaction-types {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px 10px;
+}
+
+.settlement-summary__transaction-types :deep(.transaction-type-display__text) {
+    white-space: normal;
+    word-break: normal;
 }
 
 .settlement-detail__tab-head span {
@@ -1524,11 +1575,7 @@ watch(locale, () => void loadDimensionDictionaries());
 
 .settlement-detail__toolbar--wrap :deep(.el-input),
 .settlement-detail__toolbar--wrap :deep(.el-select) {
-    width: 210px;
-}
-
-.settlement-detail__toolbar--wrap :deep(.el-date-editor) {
-    width: 340px;
+    width: var(--admin-filter-control-width);
 }
 
 .settlement-voucher-panel {

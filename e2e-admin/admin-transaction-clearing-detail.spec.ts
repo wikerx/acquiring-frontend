@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { transactionFeeFixtures } from '../e2e-support/transaction-fee-fixture';
 import { verifyDictionaryLoading } from '../e2e-support/dictionary-loading';
 
 const transactionId = '202611141800181810898';
@@ -204,7 +205,7 @@ test('loads transaction filters when the list and detail drawer request the same
         await expect(page.getByRole('option', { name: option, exact: true })).toBeVisible();
         await page.getByRole('option', { name: option, exact: true }).click();
     }
-    const query = page.waitForRequest((request) => request.url().includes('/admin/transactions/operations/search-with-summary')
+    const query = page.waitForRequest((request) => new URL(request.url()).pathname.endsWith('/admin/transactions/operations/search')
         && request.postDataJSON().transactionType === 'PAYMENT' && request.postDataJSON().transactionStatus === 'SUCCESS');
     await page.getByRole('button', { name: '搜索', exact: true }).click();
     await query;
@@ -284,7 +285,7 @@ test('searches stage status options and submits original backend values, includi
         await popup.getByRole('option', { name: text, exact: true }).click();
         await expect(select.locator(`[data-domain="${domain}"]`)).toHaveAttribute('data-semantic', domain === 'settlement' ? 'failed' : 'mismatch');
     }
-    const query = page.waitForRequest((request) => request.url().includes('/admin/transactions/operations/search-with-summary')
+    const query = page.waitForRequest((request) => new URL(request.url()).pathname.endsWith('/admin/transactions/operations/search')
         && request.postDataJSON().channelMatchStatus === 'MISMATCHED');
     await page.getByRole('button', { name: '搜索', exact: true }).click();
     expect((await query).postDataJSON()).toMatchObject({ channelMatchStatus: 'MISMATCHED', reconciliationStatus: 'MISMATCHED', settlementStatus: 'FAILED' });
@@ -294,7 +295,7 @@ test('searches stage status options and submits original backend values, includi
         await select.locator('.el-select__clear').click();
         await expect(select.locator('.transaction-stage-status-display')).toHaveCount(0);
     }
-    const cleared = page.waitForRequest((request) => request.url().includes('/admin/transactions/operations/search-with-summary')
+    const cleared = page.waitForRequest((request) => new URL(request.url()).pathname.endsWith('/admin/transactions/operations/search')
         && !request.postDataJSON().channelMatchStatus);
     await page.getByRole('button', { name: '搜索', exact: true }).click();
     const values = (await cleared).postDataJSON();
@@ -383,6 +384,182 @@ test('keeps supported financial actions disabled when status or available amount
     }
 });
 
+test('keeps channel records open without periodically querying the list or transaction detail', async ({ page }) => {
+    await page.clock.install();
+    await mockAdminApis(page, () => {});
+    const requestId = 'CR202611141800181810899';
+    const operationPath = '/admin/transactions/operations/';
+    const reads: string[] = [];
+    page.on('request', (request) => {
+        const path = new URL(request.url()).pathname;
+        if (path === `${operationPath}search-with-summary` || path === `${operationPath}${transactionId}`) {
+            reads.push(path);
+        }
+    });
+    await page.route(`**/admin/transactions/operations/${transactionId}/detail-records?**`, (route) => fulfill(route, {
+        total: 1, pageNo: 1, pageSize: 10, pages: 1,
+        records: [{ recordType: 'CHANNEL_REQUEST', recordId: requestId, record: { requestId, transactionId } }],
+    }));
+    await page.goto('/transaction/operation');
+    await page.getByRole('button', { name: '详情', exact: true }).first().click();
+    const drawer = page.getByRole('dialog', { name: '交易详情' });
+    await drawer.getByRole('tab', { name: '渠道记录', exact: true }).click();
+    const channelRecord = drawer.getByText(requestId, { exact: true }).first();
+    await expect(channelRecord).toBeVisible();
+    expect(reads).toEqual([`${operationPath}search-with-summary`, `${operationPath}${transactionId}`]);
+    await page.clock.runFor(30000);
+    expect(reads).toEqual([`${operationPath}search-with-summary`, `${operationPath}${transactionId}`]);
+    await expect(channelRecord).toBeVisible();
+});
+
+test('distinguishes the callback event from its linked audit log', async ({ page }) => {
+    await mockAdminApis(page, () => {});
+    const callbackId = 'CCB202611141800181810899';
+    const callbackLogId = 'CCL202611141800181810898';
+    const attempt = { deliveryId: 'a'.repeat(32), receivedTime: '2026-11-14T18:03:12', signatureValid: true,
+        acceptResult: 'DUPLICATE', httpStatus: 200, durationMillis: 35 };
+    await page.route(`**/admin/transactions/operations/${transactionId}/detail-records/CHANNEL_CALLBACK_DELIVERY/${attempt.deliveryId}?**`, (route) => fulfill(route, {
+        recordType: 'CHANNEL_CALLBACK_DELIVERY', recordId: attempt.deliveryId,
+        record: { ...attempt, requestBodyMasked: '{"eventId":"scott-sent-event"}', responseBody: 'SUCCESS' },
+    }));
+    await page.route(`**/admin/transactions/operations/${transactionId}/detail-records?**`, (route) => fulfill(route, {
+        total: 3, pageNo: 1, pageSize: 10, pages: 1,
+        records: [
+            { recordType: 'CHANNEL_CALLBACK_DELIVERY', recordId: attempt.deliveryId, payloadAvailable: true, record: attempt },
+            { recordType: 'CHANNEL_CALLBACK', recordId: callbackId, payloadAvailable: false,
+                record: { callbackId, callbackLogId, callbackStatus: 'IGNORED', transactionId } },
+            { recordType: 'CHANNEL_CALLBACK_LOG', recordId: callbackLogId, payloadAvailable: true,
+                record: { callbackLogId, transactionId } },
+        ],
+    }));
+    await page.goto('/transaction/operation');
+    await page.getByRole('button', { name: '详情', exact: true }).first().click();
+    const drawer = page.getByRole('dialog', { name: '交易详情' });
+    await drawer.getByRole('tab', { name: '回调记录', exact: true }).click();
+    const cards = drawer.getByRole('tabpanel', { name: '回调记录', exact: true }).locator('.record-card');
+    await expect(cards).toHaveCount(3);
+    await expect(drawer.getByText('IGNORED', { exact: true })).toHaveCount(0);
+    const delivery = cards.nth(0);
+    await expect(delivery.getByText('重复投递', { exact: true }).first()).toBeVisible();
+    await delivery.getByRole('button', { name: '查看完整脱敏报文' }).click();
+    await expect(delivery.getByText('渠道原始请求（已脱敏）', { exact: true })).toBeVisible();
+    await expect(delivery.locator('pre').filter({ hasText: 'scott-sent-event' })).toBeVisible();
+    await expect(delivery.locator('pre').filter({ hasText: /^SUCCESS$/ })).toBeVisible();
+    await expect(cards.nth(1).locator('.record-card__identity')).toHaveText(`渠道回调业务${callbackId}`);
+    await expect(cards.nth(1).locator('.record-list__empty-raw')).toHaveCount(0);
+    await expect(cards.nth(2).locator('.record-card__identity')).toHaveText(`渠道回调日志${callbackLogId}`);
+    await expect(cards.nth(2).getByRole('button', { name: '查看完整脱敏报文' })).toBeVisible();
+});
+
+test('shows unavailable review rejection as failed while preserving historical review and 3DS waiting', async ({ page }) => {
+    await mockAdminApis(page, () => {});
+    const flowEvents = [
+        { flowEventId: 1, transactionId, eventType: 'RISK_CHECKED', eventStage: 'RISK', eventStatus: 'FAILED', riskDecision: 'REVIEW', eventContent: 'QA review rejected', eventTime: transactionDateTime },
+        { flowEventId: 2, transactionId, eventType: 'RISK_CHECKED', eventStage: 'RISK', eventStatus: 'PENDING', riskDecision: 'REVIEW', eventContent: 'QA historical review', eventTime: transactionDateTime },
+        { flowEventId: 3, transactionId, eventType: 'RISK_CHECKED', eventStage: 'RISK', eventStatus: 'PENDING', riskDecision: 'REQUIRE_3DS', eventContent: 'QA 3DS waiting', eventTime: transactionDateTime },
+    ];
+    await page.route(`**/admin/transactions/operations/${transactionId}/detail-records?**`, (route) => fulfill(route, {
+        total: flowEvents.length, pageNo: 1, pageSize: 10, pages: 1,
+        records: flowEvents.map((record) => ({ recordType: 'FLOW_EVENT', recordId: String(record.flowEventId), record })),
+    }));
+    await page.goto('/transaction/operation');
+    await page.getByRole('button', { name: '详情', exact: true }).first().click();
+    const drawer = page.getByRole('dialog', { name: '交易详情' });
+    await drawer.getByRole('tab', { name: '流程时间轴', exact: true }).click();
+    const events = drawer.locator('.transaction-flow__event');
+    await expect(events.filter({ hasText: 'QA review rejected' })).toHaveClass(/is-danger/);
+    await expect(events.filter({ hasText: 'QA historical review' })).toHaveClass(/is-warning/);
+    await expect(events.filter({ hasText: 'QA 3DS waiting' })).toHaveClass(/is-warning/);
+});
+
+
+test('shows posted fees with exact downloads and keeps source actions separate', async ({ page }) => {
+    const { original, completion } = transactionFeeFixtures();
+    const completionId = String(completion.summary.transactionId);
+    const originalId = String(original.summary.transactionId);
+    const completionTime = String(completion.summary.transactionDateTime);
+    const originalTime = String(original.summary.transactionDateTime);
+    const row = { ...operation, transactionId: completionId, transactionDateTime: completionTime,
+        rootTransactionDateTime: originalTime, transactionType: 'PRE_AUTH_COMPLETION', labelCurrency: 'CAD' };
+    await mockAdminApis(page, () => {}, ['clearing:record:list', 'transaction:order:list', 'transaction:order:detail'], true, [row]);
+    const orderRow = { ...row, rootTransactionId: originalId, rootTransactionDateTime: originalTime,
+        transactionDateTime: originalTime, transactionType: 'PRE_AUTHORIZATION' };
+    await page.route('**/admin/transactions/orders/search', route => fulfill(route,
+        { pageNo: 1, pageSize: 10, total: 1, records: [orderRow] }));
+    await page.route('**/admin/transactions/orders/summary', route => fulfill(route, {
+        totalCount: 1, successCount: 1, failedCount: 0, processingCount: 0, capturedCount: 0,
+        amountSummaries: [], successAmountSummaries: [], capturedAmountSummaries: [], failedAmountSummaries: [],
+    }));
+    await page.route(`**/admin/transactions/orders/${originalId}**`, route => fulfill(route, {
+        order: orderRow, operations: [{ ...row, transactionId: originalId, transactionDateTime: originalTime }],
+    }));
+    await page.route('**/admin/clearing/records/search', route => fulfill(route,
+        { pageNo: 1, pageSize: 10, total: 1, records: [completion.summary] }));
+    await page.route(`**/admin/transactions/operations/${completionId}**`, (route) => fulfill(route, {
+        order: { ...row, rootTransactionId: originalId }, operations: [row],
+    }));
+    let includeProjection = !process.env.FEE_QA_DIR;
+    for (const item of [original, completion]) {
+        const id = String(item.summary.transactionId);
+        await page.route(`**/admin/clearing/records/${id}?*`, route =>
+            fulfill(route, includeProjection ? item : { summary: item.summary }));
+        await page.route(`**/admin/clearing/records/${id}/transaction-details**`, route =>
+            fulfill(route, { total: item.feeFacts.clearing.length, records: item.feeFacts.clearing.map((line, index) => ({
+                ...line, lineNo: index + 1, clearingDetailNo: line.detailNo, recordStatus: 'ACTIVE',
+            })) }));
+        await page.route(`**/admin/clearing/records/${id}/reserve-details**`, route =>
+            fulfill(route, { total: 0, records: [] }));
+    }
+    async function openCompletion() {
+        await page.goto('/transaction/operation');
+        await page.getByRole('button', { name: '详情', exact: true }).first().click();
+        await page.getByRole('tab', { name: '财务处理' }).click();
+        await page.getByRole('tab', { name: '清分', exact: true }).click();
+    }
+    await page.setViewportSize({ width: 1440, height: 1050 });
+    await openCompletion();
+    if (!includeProjection) {
+        await expect(page.getByRole('dialog').getByText('平台费用', { exact: true })).toBeVisible();
+        await page.getByRole('dialog').getByText('交易费用清分明细').scrollIntoViewIfNeeded();
+        await page.screenshot({ path: `${process.env.FEE_QA_DIR}/clearing-fee-before-admin.png` });
+        includeProjection = true;
+        await openCompletion();
+    }
+    const fees = page.getByTestId('transaction-fee-breakdown');
+    await expect(fees.locator('.transaction-fee__total')).toContainText('USD 3.61');
+    await expect(page.getByText('交易费用清分明细', { exact: true })).toBeHidden();
+    await page.getByRole('button', { name: '查看原始清分记录' }).click();
+    await expect(page.getByText('交易费用清分明细', { exact: true })).toBeVisible();
+    const downloadEvent = page.waitForEvent('download');
+    await fees.getByRole('button', { name: '下载精确费用明细' }).click();
+    const download = await downloadEvent;
+    expect(readFileSync((await download.path())!, 'utf8')).toContain('3.60823332200000000000');
+    if (process.env.FEE_QA_DIR) {
+        await download.saveAs(`${process.env.FEE_QA_DIR}/clearing-fee-completion-exact.xml`);
+    }
+    await fees.getByRole('button', { name: '查看原交易动作' }).click();
+    await expect(fees.locator('.transaction-fee__total')).toContainText('USD 5.08');
+    await fees.locator('summary').filter({ hasText: '交易手续费' }).click();
+    await expect(fees.getByText('封顶抵减', { exact: true })).toBeVisible();
+    if (process.env.FEE_QA_DIR) {
+        await fees.screenshot({ path: `${process.env.FEE_QA_DIR}/clearing-fee-admin-preauthorization.png` });
+    }
+    await fees.getByRole('combobox', { name: '显示精度' }).selectOption('4');
+    await expect(fees.locator('.transaction-fee__total')).toContainText('USD 5.0800');
+    await fees.getByRole('button', { name: '返回当前交易动作' }).click();
+    await expect(fees.locator('.transaction-fee__total')).toContainText('USD 3.61');
+
+    await page.goto('/transaction/clearing');
+    await page.getByRole('button', { name: '详情', exact: true }).first().click();
+    await expect(fees.locator('.transaction-fee__total')).toContainText('USD 3.61');
+
+    await page.goto('/transaction/order');
+    await page.getByRole('button', { name: '详情', exact: true }).first().click();
+    await page.getByRole('tab', { name: '财务处理' }).click();
+    await page.getByRole('tab', { name: '清分', exact: true }).click();
+    await expect(fees.locator('.transaction-fee__total')).toContainText('USD 5.08');
+});
+
 async function mockAdminApis(page: Page, captureDetailRequest: (url: string) => void,
     actionPermissions: string[] = [], includeDetailPermission = true, records = [operation]) {
     await page.addInitScript(() => localStorage.setItem('acquiring_admin_locale', 'zh-CN'));
@@ -427,7 +604,13 @@ async function mockAdminApis(page: Page, captureDetailRequest: (url: string) => 
                 externalLink: 0,
                 sortNo: 31,
                 children: [],
-            }],
+            }, ...(actionPermissions.includes('clearing:record:list') ? [
+                { id: 32, menuCode: 'admin_transaction_clearing_v1', menuName: '交易清分', route: 'clearing', permissionCode: 'clearing:record:list' },
+                { id: 33, menuCode: 'admin_transaction_order_v1', menuName: '订单跟踪查询', route: 'order', permissionCode: 'transaction:order:list' },
+            ].map(menu => ({
+                ...menu, parentId: 30, menuType: 'MENU', routePath: `/transaction/${menu.route}`,
+                componentPath: `transaction/${menu.route}`, visible: 1, keepAlive: 1, children: [],
+            })) : [])],
         }],
     }));
     await page.route('**/admin/system/dicts/data/search', (route) => fulfill(route, {
@@ -436,6 +619,12 @@ async function mockAdminApis(page: Page, captureDetailRequest: (url: string) => 
     await page.route('**/admin/base/currencies/presentations', (route) => fulfill(route, []));
     await page.route('**/admin/merchants/search', (route) => fulfill(route, {
         total: 0, pageNo: 1, pageSize: 50, pages: 0, records: [],
+    }));
+    await page.route('**/admin/transactions/operations/search', (route) => fulfill(route,
+        { total: records.length, pageNo: 1, pageSize: 10, pages: 1, records }));
+    await page.route('**/admin/transactions/operations/summary', (route) => fulfill(route, {
+        totalCount: records.length, successCount: records.length, failedCount: 0,
+        amountSummaries: [], successAmountSummaries: [], failedAmountSummaries: [], paymentMethodSummaries: [],
     }));
     await page.route('**/admin/transactions/operations/search-with-summary', (route) => fulfill(route, {
         page: { total: records.length, pageNo: 1, pageSize: 10, pages: 1, records },

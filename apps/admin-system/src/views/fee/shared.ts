@@ -1,8 +1,9 @@
 import type { FeeRule, FeeRuleInput, FeeVersion, FeeVersionInput } from '@/api/fee';
 import {
     BusinessResultError,
-    formatMoneyAmount,
+    formatFeeAmount,
     formatPercentageValue,
+    isDisputeEventFee,
     resolveFriendlyRequestMessage,
 } from '@acquiring/shared';
 import { i18n } from '@/i18n';
@@ -204,6 +205,14 @@ function nullWhenBlank(value?: string | number | null) {
 }
 
 function ruleToInput(rule: FeeRule): FeeRuleInput {
+    if (isDisputeEventFee(rule.feeCategory)) {
+        return {
+            ...createEmptyRule(rule.feeCategory),
+            fixedAmountUsd: rule.fixedAmountUsdExact ?? rule.fixedAmountUsd,
+            sortNo: rule.sortNo,
+            remark: rule.remark,
+        };
+    }
     if (rule.feeCategory === 'SETTLEMENT_FX_FEE') {
         return {
             ...createSettlementFxRule(),
@@ -339,6 +348,17 @@ export function validateFeeVersion(value: FeeVersionInput, options: { changeReas
     const dimensions = new Set<string>();
     let expandedRuleCount = 0;
     for (const [index, rule] of value.rules.entries()) {
+        if (isDisputeEventFee(rule.feeCategory)) {
+            if (dimensions.has(rule.feeCategory)) return t('feeAccount.disputeEvent.duplicate');
+            dimensions.add(rule.feeCategory);
+            const amount = decimalParts(rule.fixedAmountUsd);
+            if (!amount || amount.sign <= 0 || amount.integer.length > 16 || amount.fraction.length > 8) {
+                return t('feeAccount.disputeEvent.invalidAmount');
+            }
+            expandedRuleCount += 1;
+            if (expandedRuleCount > 200) return t('feeAccount.validation.expansionLimit');
+            continue;
+        }
         if (rule.feeCategory === 'SETTLEMENT_FX_FEE') {
             if (rule.feeMode !== 'STANDARD') return t('feeAccount.validation.standardSettlementFxFee');
             const transactionTypes = selectedValues(rule.transactionTypes, rule.transactionType);
@@ -492,18 +512,18 @@ export function feeFormula(rule: Pick<FeeRuleInput, 'feeMode' | 'percentageRate'
     const locale = String(i18n.global.locale.value || 'zh-CN');
     const parts = [
         t('feeAccount.labelAmountFormula', {
-            rate: formatPercentageValue(rule.percentageRate || 0, locale),
+            rate: formatPercentageValue(rule.percentageRate || 0, locale, '-', 8),
         }),
-        `USD ${formatMoneyAmount(rule.fixedAmountUsd || 0, locale)}`,
+        `USD ${formatFeeAmount(rule.fixedAmountUsd || 0, locale)}`,
     ];
     if (rule.minimumAmountUsd !== null && rule.minimumAmountUsd !== undefined && rule.minimumAmountUsd !== '') {
         parts.push(t('feeAccount.minimumFormula', {
-            amount: formatMoneyAmount(rule.minimumAmountUsd, locale),
+            amount: formatFeeAmount(rule.minimumAmountUsd, locale),
         }));
     }
     if (rule.maximumAmountUsd !== null && rule.maximumAmountUsd !== undefined && rule.maximumAmountUsd !== '') {
         parts.push(t('feeAccount.maximumFormula', {
-            amount: formatMoneyAmount(rule.maximumAmountUsd, locale),
+            amount: formatFeeAmount(rule.maximumAmountUsd, locale),
         }));
     }
     return parts.join(' + ');

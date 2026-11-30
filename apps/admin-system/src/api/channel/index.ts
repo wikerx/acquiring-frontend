@@ -1,3 +1,6 @@
+import type { IsoCountry } from '@/api/base/country';
+import type { MccOption } from '@/api/base/mcc';
+import { loadPrivateImageBlob } from '@/utils/download';
 import type { CommonResult, PageQuery, PageResult } from '@acquiring/shared';
 import { unwrapResult } from '@acquiring/shared';
 import { http } from '@/api/http';
@@ -61,6 +64,7 @@ export interface ChannelCapability {
     transactionTypes?: string[];
     currencyCodes: string[];
     defaultTransactionCurrency: string;
+    allowedCountryScope?: string;
     cardBrands: string[];
     support3ds: number;
     supportIncrementalAuthorization: number;
@@ -90,6 +94,17 @@ export interface ChannelLimitRule {
     updateTime?: string;
 }
 
+export interface MidPaymentCapability {
+    paymentMethod: string;
+    cardBrands: string[];
+    transactionTypes: string[];
+    currencyCodes: string[];
+    defaultTransactionCurrency?: string;
+    allowedCountryScope: string;
+    legacyAllowedCountryScope?: string;
+    enabled: boolean;
+}
+
 export interface ChannelMidConfig {
     id: number;
     channelId: number;
@@ -104,6 +119,10 @@ export interface ChannelMidConfig {
     transactionTypeScope: string;
     currencyScope: string;
     allowedCountryScope: string;
+    inheritTransactionCurrency?: boolean;
+    paymentCapabilities?: MidPaymentCapability[];
+    effectiveCurrencyCodes?: string[];
+    effectiveDefaultTransactionCurrencies?: string[];
     defaultTransactionCurrency: string;
     defaultSettlementCurrency: string;
     settlementCycle: string;
@@ -230,6 +249,11 @@ export async function getChannelCapability(id: number) {
     return unwrapResult(result.data);
 }
 
+export async function listChannelCapabilityCountries() {
+    const result = await http.get<CommonResult<IsoCountry[]>>('/admin/channel/capabilities/country-options');
+    return unwrapResult(result.data);
+}
+
 export async function createChannelCapability(data: Partial<ChannelCapability>) {
     const result = await http.post<CommonResult<ChannelCapability>>('/admin/channel/capabilities', data);
     return unwrapResult(result.data);
@@ -302,6 +326,11 @@ export async function searchChannelMids(data: ChannelMidConfigQuery) {
 
 export async function getChannelMid(id: number) {
     const result = await http.get<CommonResult<ChannelMidConfig>>(`/admin/channel/mids/${id}`);
+    return unwrapResult(result.data);
+}
+
+export async function listChannelMidMccOptions() {
+    const result = await http.get<CommonResult<MccOption[]>>('/admin/channel/mids/mcc-options');
     return unwrapResult(result.data);
 }
 
@@ -561,7 +590,7 @@ export async function searchPaymentRouteChangeLogs(id: number, data: PageQuery &
 
 
 export async function loadChannelLogo(id: number): Promise<Blob> {
-    return (await http.get<Blob>(`/admin/channel/info/${id}/logo`, { responseType: 'blob' })).data;
+    return loadPrivateImageBlob(`/admin/channel/info/${id}/logo`);
 }
 export async function saveChannelWithLogo(id: number | null, metadata: Partial<ChannelInfo>, file: File | null, removeLogo = false): Promise<ChannelInfo> {
     const data = new FormData();

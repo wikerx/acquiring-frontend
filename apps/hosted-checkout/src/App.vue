@@ -1,35 +1,12 @@
 <template>
-    <main class="checkout-shell">
-        <header class="checkout-topbar">
-            <div class="checkout-topbar__brand">
-                <img class="checkout-topbar__logo" :src="checkoutBrand.logos.horizontal" :alt="checkoutBrand.name" />
-                <span>{{ checkoutBrand.subtitleEn }}</span>
-            </div>
-            <div class="checkout-topbar__meta">
-                <span v-if="session?.checkoutSessionId" class="checkout-topbar__status">
-                    {{ statusChipText }}
-                </span>
-                <label class="checkout-topbar__locale">
-                    <span class="checkout-topbar__locale-control">
-                        <img
-                            class="checkout-topbar__locale-flag"
-                            :src="activeLocaleFlag.src"
-                            :alt="activeLocaleFlag.alt"
-                        />
-                        <select
-                            v-model="language"
-                            :aria-label="t('topbar.language')"
-                            @change="handleLocaleChange(language)"
-                        >
-                            <option value="en-US">{{ t('topbar.english') }}</option>
-                            <option value="zh-CN">{{ t('topbar.chinese') }}</option>
-                        </select>
-                    </span>
-                </label>
-            </div>
-        </header>
+    <main ref="receiptPage" class="checkout-shell">
+        <CheckoutTopbar
+            :locale="language"
+            :status="session?.checkoutSessionId ? statusChipText : undefined"
+            @change="handleLocaleChange"
+        />
 
-        <div class="checkout-trustbar">
+        <div v-if="session" class="checkout-trustbar">
             <div class="checkout-trustbar__item checkout-trustbar__item--secure">
                 <img class="checkout-trustbar__logo" :src="checkoutBrand.logos.icon" :alt="checkoutBrand.name" />
                 <strong>{{ t('trustbar.ssl') }}</strong>
@@ -40,10 +17,10 @@
                 class="checkout-trustbar__item checkout-trustbar__item--cards"
                 :aria-label="t('trustbar.cards')"
             >
-                <PaymentLogoGroup :keys="trustbarLogoKeys" size="sm" align="start" />
+                <PaymentMethodCarousel :keys="trustbarLogoKeys" :label="t('trustbar.cards')" :previous-label="t('trustbar.previous')" :next-label="t('trustbar.next')" />
             </div>
             <div v-if="session?.merchant?.displayName" class="checkout-trustbar__item checkout-trustbar__item--merchant">
-                <strong>{{ t('trustbar.merchant') }}</strong>
+                <CheckoutMerchantLogo :src="session.merchant.logoUrl" />
                 <span>{{ merchantName }}</span>
             </div>
         </div>
@@ -60,47 +37,17 @@
         </section>
 
         <section v-else-if="runtimeState === 'checkout'" class="checkout-layout">
-            <aside class="checkout-sidebar">
-                <div class="checkout-sidebar__merchant">
-                    <img
-                        class="checkout-sidebar__merchant-logo"
-                        :src="session?.merchant?.logoUrl || checkoutBrand.logos.icon"
-                        :alt="merchantName"
-                    />
-                    <div>
-                        <p class="checkout-sidebar__eyebrow">{{ t('checkout.merchantStore') }}</p>
-                        <h1>{{ merchantName }}</h1>
-                        <span>{{ orderReferenceText }}</span>
-                    </div>
-                </div>
-
-                <article class="checkout-summary-card">
-                    <div class="checkout-summary-card__header">
-                        <div>
-                            <p>{{ t('checkout.orderSummary') }}</p>
-                            <strong>{{ formattedAmount }}</strong>
-                        </div>
-                        <span>{{ t('checkout.secure') }}</span>
-                    </div>
-                    <div class="checkout-order-list">
-                        <article v-for="item in orderItems" :key="item.name" class="checkout-order-item">
-                            <div class="checkout-order-item__thumb">{{ item.initial }}</div>
-                            <div>
-                                <strong>{{ item.name }}</strong>
-                                <p>{{ item.meta }}</p>
-                            </div>
-                            <span>{{ item.amount }}</span>
-                        </article>
-                    </div>
-                    <div class="checkout-summary-card__total">
-                        <span>{{ t('checkout.total') }}</span>
-                        <strong>{{ formattedAmount }}</strong>
-                    </div>
-                </article>
-            </aside>
+            <CheckoutOrderSummary
+                :merchant-name="merchantName"
+                :merchant-logo="session?.merchant?.logoUrl"
+                :order-reference="orderReferenceText"
+                :formatted-amount="formattedAmount"
+                :items="orderItems"
+                :labels="{ merchant: t('checkout.merchantStore'), summary: t('checkout.orderSummary'), secure: t('checkout.secure'), total: t('checkout.total') }"
+            />
 
             <section class="checkout-form-panel">
-                <article class="checkout-section-card">
+                <article ref="payerDetails" class="checkout-section-card">
                     <div class="checkout-section-card__header">
                         <div>
                             <p>{{ t('checkout.contactInfo') }}</p>
@@ -151,12 +98,15 @@
                         <div class="checkout-field-grid">
                             <label class="checkout-field">
                                 <span>{{ t('checkout.country') }}</span>
-                                <div class="checkout-country-select">
+                                <div ref="countrySelectRoot" class="checkout-country-select">
                                     <button
                                         class="checkout-country-select__button"
                                         type="button"
                                         :aria-expanded="countryDropdownOpen"
-                                        :disabled="countryOptions.length === 0"
+                                        :disabled="countryOptions.length === 0 || submitting || walletAuthorizationLoading"
+                                        :aria-label="t('checkout.country')"
+                                        :aria-invalid="Boolean(fieldErrors.country)"
+                                        @keydown.esc="countryDropdownOpen = false"
                                         @click="countryDropdownOpen = !countryDropdownOpen"
                                     >
                                         <span class="checkout-country-select__value">
@@ -172,13 +122,14 @@
                                         </span>
                                         <span class="checkout-country-select__chevron" aria-hidden="true">⌄</span>
                                     </button>
-                                    <div v-if="countryDropdownOpen && countryOptions.length > 0" class="checkout-country-select__menu">
+                                    <div v-if="countryDropdownOpen && countryOptions.length > 0" class="checkout-country-select__menu" @keydown.esc="countryDropdownOpen = false">
+                                        <input v-model="countrySearch" class="checkout-country-select__search" :placeholder="t('checkout.countrySearch')" :aria-label="t('checkout.countrySearch')" autocomplete="off" />
                                         <button
-                                            v-for="country in countryOptions"
+                                            v-for="country in filteredCountries"
                                             :key="country.countryCode"
                                             class="checkout-country-select__option"
                                             type="button"
-                                            @click="handleCountryChange(country.countryCode)"
+                                            @click="handleCountryChange(country.countryCodeAlpha3)"
                                         >
                                             <span class="checkout-country-select__icon">
                                                 <img
@@ -186,7 +137,7 @@
                                                     :src="country.flagIconUrl"
                                                     :alt="country.countryCode"
                                                 />
-                                                <span v-else aria-hidden="true">GL</span>
+                                                <span v-else aria-hidden="true">🌐</span>
                                             </span>
                                             <span>{{ country.countryName }}</span>
                                         </button>
@@ -224,50 +175,39 @@
                     </div>
                 </article>
 
-                <article class="checkout-section-card">
-                    <div class="checkout-section-card__header">
-                        <div>
-                            <p>{{ t('checkout.paymentMethod') }}</p>
-                            <h2>{{ t('checkout.chooseMethod') }}</h2>
-                        </div>
-                        <PaymentLogoGroup
-                            class="checkout-section-card__logos"
-                            :keys="paymentHeaderLogoKeys"
-                            size="sm"
-                            align="end"
-                        />
-                    </div>
+                <article class="checkout-section-card checkout-payment-section" aria-labelledby="checkout-payment-heading">
+                    <h2 id="checkout-payment-heading">{{ t('checkout.paymentMethod') }}</h2>
 
-                    <div v-if="supportedPaymentMethods.length === 0" class="checkout-inline-note checkout-inline-note--error">
+                    <div v-if="supportedPaymentMethods.length === 0" class="checkout-inline-note" role="status">
                         {{ t('checkout.noPaymentMethods') }}
                     </div>
 
-                    <div class="checkout-payment-list">
-                        <div
-                            v-for="method in supportedPaymentMethods"
-                            :key="method.id"
-                            class="checkout-payment-item"
-                        >
-                            <button
-                                :class="['checkout-payment-option', { 'is-active': selectedPaymentMethod === method.id }]"
-                                type="button"
-                                @click="selectedPaymentMethod = method.id"
-                            >
-                                <span class="checkout-payment-option__radio" aria-hidden="true"></span>
-                                <span class="checkout-payment-option__body">
-                                    <strong>{{ method.label }}</strong>
-                                </span>
-                                <PaymentLogoGroup
-                                    v-if="method.logoKeys.length"
-                                    class="checkout-payment-option__logos"
-                                    :keys="method.logoKeys"
-                                    size="sm"
-                                    align="end"
-                                />
-                            </button>
+                    <div v-else ref="paymentList" class="checkout-payment-list">
+                        <div v-for="method in visiblePaymentMethods" :key="method.id" class="checkout-payment-item">
+                            <div :class="['checkout-payment-option', { 'is-active': selectedPaymentMethod === method.id }]">
+                                <button class="checkout-payment-option__select" type="button" :aria-pressed="selectedPaymentMethod === method.id"
+                                    :disabled="submitting"
+                                    @click="selectPaymentMethod(method.id)">
+                                    <span class="checkout-payment-option__radio" aria-hidden="true"></span>
+                                    <span class="checkout-payment-option__logo" aria-hidden="true">
+                                        <PaymentLogoMark v-if="method.paymentMethod === 'BANK_CARD' || method.logoKeys[0]"
+                                            :logo-key="method.paymentMethod === 'BANK_CARD' ? 'bankCard' : method.logoKeys[0]"
+                                            size="sm" compact />
+                                    </span>
+                                    <span class="checkout-payment-option__body"><strong>{{ method.label }}</strong></span>
+                                    <span v-if="method.paymentMethod === 'BANK_CARD' && selectedPaymentMethod !== method.id && method.logoKeys.length"
+                                        class="checkout-payment-option__summary" aria-hidden="true">
+                                        <PaymentLogoMark v-for="logo in method.logoKeys.slice(0, 3)" :key="logo"
+                                            :logo-key="logo" size="sm" compact />
+                                        <small v-if="method.logoKeys.length > 3">+{{ method.logoKeys.length - 3 }}</small>
+                                    </span>
+                                    <span v-if="method.componentState === 'NOT_INTEGRATED' || method.componentState === 'BACKEND_UNAVAILABLE'"
+                                        class="checkout-payment-option__status">{{ t('checkout.temporarilyUnavailable') }}</span>
+                                </button>
+                            </div>
 
                             <div
-                                v-if="selectedPaymentMethod === method.id && method.paymentMethod === 'BANK_CARD'"
+                                v-if="selectedPaymentMethod === method.id && method.canSubmit"
                                 class="checkout-payment-detail checkout-payment-detail--card"
                             >
                                 <label class="checkout-field checkout-field--full">
@@ -282,53 +222,110 @@
                                         {{ fieldErrorText(fieldErrors.cardholderName) }}
                                     </small>
                                 </label>
-                                <label class="checkout-field checkout-field--full">
-                                    <span>{{ t('checkout.cardNumber') }}</span>
-                                    <input
-                                        v-model="cardForm.cardNumber"
-                                        inputmode="numeric"
-                                        autocomplete="cc-number"
-                                        placeholder="4111 1111 1111 1111"
-                                        :aria-invalid="Boolean(fieldErrors.cardNumber)"
-                                        @input="formatCardNumber"
-                                        @blur="handleCardNumberBlur"
-                                    />
-                                    <small v-if="fieldErrors.cardNumber" class="checkout-field__hint checkout-field__hint--error">
-                                        {{ fieldErrorText(fieldErrors.cardNumber) }}
-                                    </small>
-                                </label>
-                                <div class="checkout-field-grid">
-                                    <label class="checkout-field">
-                                        <span>{{ t('checkout.expiry') }}</span>
-                                        <input
-                                            v-model="cardForm.expiry"
-                                            autocomplete="cc-exp"
-                                            placeholder="09/29"
-                                            :aria-invalid="Boolean(fieldErrors.expiry)"
-                                            @input="formatExpiry"
-                                        />
-                                        <small v-if="fieldErrors.expiry" class="checkout-field__hint checkout-field__hint--error">
-                                            {{ fieldErrorText(fieldErrors.expiry) }}
+                                <div class="checkout-card-entry">
+                                    <div class="checkout-field checkout-card-number">
+                                        <label for="checkout-card-number"><span>{{ t('checkout.cardNumber') }}</span></label>
+                                        <div class="checkout-card-number__line">
+                                            <input
+                                                id="checkout-card-number"
+                                                v-model="cardForm.cardNumber"
+                                                inputmode="numeric"
+                                                autocomplete="cc-number"
+                                                placeholder="4111 1111 1111 1111"
+                                                :aria-invalid="Boolean(fieldErrors.cardNumber)"
+                                                @input="formatCardNumber"
+                                                @blur="handleCardNumberBlur"
+                                            />
+                                            <PaymentLogoGroup v-if="method.logoKeys.length" :keys="method.logoKeys" size="sm"
+                                                class="checkout-card-number__brands" role="group" :aria-label="t('checkout.acceptedCardBrands')" />
+                                        </div>
+                                        <small v-if="fieldErrors.cardNumber" class="checkout-field__hint checkout-field__hint--error">
+                                            {{ fieldErrorText(fieldErrors.cardNumber) }}
                                         </small>
-                                    </label>
-                                    <label class="checkout-field">
-                                        <span>{{ t('checkout.cvc') }}</span>
-                                        <input
-                                            v-model="cardForm.cvc"
-                                            type="password"
-                                            inputmode="numeric"
-                                            autocomplete="cc-csc"
-                                            placeholder="123"
-                                            :aria-invalid="Boolean(fieldErrors.cvc)"
-                                            @input="formatCvc"
-                                        />
-                                        <small v-if="fieldErrors.cvc" class="checkout-field__hint checkout-field__hint--error">
-                                            {{ fieldErrorText(fieldErrors.cvc) }}
-                                        </small>
-                                    </label>
+                                    </div>
+                                    <div class="checkout-card-entry__pair">
+                                        <label class="checkout-field">
+                                            <span>{{ t('checkout.expiry') }}</span>
+                                            <input
+                                                v-model="cardForm.expiry"
+                                                autocomplete="cc-exp"
+                                                placeholder="09/29"
+                                                :aria-invalid="Boolean(fieldErrors.expiry)"
+                                                @input="formatExpiry"
+                                            />
+                                            <small v-if="fieldErrors.expiry" class="checkout-field__hint checkout-field__hint--error">
+                                                {{ fieldErrorText(fieldErrors.expiry) }}
+                                            </small>
+                                        </label>
+                                        <label class="checkout-field">
+                                            <span>{{ t('checkout.cvc') }}</span>
+                                            <input
+                                                v-model="cardForm.cvc"
+                                                type="password"
+                                                inputmode="numeric"
+                                                autocomplete="cc-csc"
+                                                placeholder="123"
+                                                :aria-invalid="Boolean(fieldErrors.cvc)"
+                                                @input="formatCvc"
+                                            />
+                                            <small v-if="fieldErrors.cvc" class="checkout-field__hint checkout-field__hint--error">
+                                                {{ fieldErrorText(fieldErrors.cvc) }}
+                                            </small>
+                                        </label>
+                                    </div>
                                 </div>
                             </div>
+                            <div v-else-if="selectedPaymentMethod === method.id && method.componentState === 'REDIRECT_AVAILABLE'"
+                                class="checkout-payment-detail checkout-payment-detail--status checkout-wallet-authorization">
+                                <p role="status">{{ walletAuthorizationError
+                                    ? t(walletAuthorizationError)
+                                    : t(walletAuthorizationState ? `checkout.walletAuthorization.state.${walletAuthorizationState}` : 'checkout.walletAuthorization.instructions') }}</p>
+                                <button v-if="!walletAuthorizationState || walletAuthorizationState === 'READY'"
+                                    ref="walletActionButton" type="button"
+                                    class="checkout-wallet-authorization__button"
+                                    :class="{
+                                        'checkout-wallet-authorization__button--apple-pay': method.paymentMethod === 'APPLE_PAY',
+                                        'checkout-wallet-authorization__button--google-pay': method.paymentMethod === 'GOOGLE_PAY',
+                                    }"
+                                    :disabled="walletAuthorizationLoading || submitting || paymentDeadlineExpired"
+                                    :aria-busy="walletAuthorizationLoading || submitting"
+                                    @click="runWalletAuthorization(walletAuthorizationState === 'READY' ? 'OPEN' : 'PREPARE')">
+                                    <PaymentLogoMark v-if="method.logoKeys[0]" :logo-key="method.logoKeys[0]" size="sm" compact aria-hidden="true" />
+                                    {{ walletAuthorizationLoading || submitting
+                                        ? t('checkout.walletAuthorization.loading')
+                                        : t('checkout.walletAuthorization.open', { method: method.label }) }}
+                                </button>
+                                <button v-if="walletAuthorizationState === 'PROCESSING' || walletAuthorizationState === 'UNKNOWN'"
+                                    ref="walletActionButton" type="button" class="checkout-wallet-authorization__button"
+                                    :disabled="submitting || paymentDeadlineExpired" @click="runWalletAuthorization('STATUS')">
+                                    {{ t('checkout.walletAuthorization.checkStatus') }}
+                                </button>
+                            </div>
+                            <div v-else-if="selectedPaymentMethod === method.id" class="checkout-payment-detail checkout-payment-detail--status">
+                                <p role="status">{{ t(paymentMethodStatusKey(method.componentState)) }}</p>
+                                <button v-if="method.componentState === 'LOAD_FAILED'" type="button"
+                                    class="checkout-payment-detail__retry" @click="refreshSessionEncryption">
+                                    {{ t('checkout.retryCardSetup') }}
+                                </button>
+                            </div>
                         </div>
+                        <button v-if="additionalPaymentMethods.length" class="checkout-payment-disclosure" type="button"
+                            :aria-expanded="showAllPaymentMethods" :disabled="submitting"
+                            @click="toggleMorePaymentMethods">
+                            <span class="checkout-payment-disclosure__content">
+                                <span>{{ t(showAllPaymentMethods ? 'checkout.showFewerMethods' : 'checkout.showMoreMethods') }}</span>
+                                <span v-if="!showAllPaymentMethods"
+                                    class="checkout-payment-disclosure__preview" aria-hidden="true">
+                                    <PaymentLogoMark v-for="logo in additionalPaymentLogos" :key="logo"
+                                        :logo-key="logo" size="sm" compact />
+                                    <span v-if="additionalPaymentMethods.length > additionalPaymentLogos.length"
+                                        class="checkout-payment-disclosure__count">
+                                        +{{ additionalPaymentMethods.length - additionalPaymentLogos.length }}
+                                    </span>
+                                </span>
+                            </span>
+                            <span class="checkout-payment-disclosure__chevron" aria-hidden="true"></span>
+                        </button>
                     </div>
                 </article>
 
@@ -346,10 +343,10 @@
                     </span>
                     <strong>{{ paymentDeadlineText }}</strong>
                 </div>
-                <button
+                <button v-if="!walletAuthorizationSelected"
                     class="checkout-submit"
                     type="button"
-                    :disabled="submitting || paymentDeadlineExpired || supportedPaymentMethods.length === 0"
+                    :disabled="submitting || paymentDeadlineExpired || !selectedMethod?.canSubmit"
                     @click="handleSubmitPayment"
                 >
                     {{ submitting ? t('checkout.submitting') : payButtonText }}
@@ -388,7 +385,10 @@
         </section>
 
         <section v-else :class="['checkout-status-shell', `checkout-status-shell--${statusViewState}`]">
-            <article :class="['checkout-status-card', `checkout-status-card--${statusViewState}`]">
+            <article
+                :class="['checkout-status-card', `checkout-status-card--${statusViewState}`]"
+                :data-checkout-receipt-result="statusViewState"
+            >
                 <div v-if="statusViewState === 'blocked'" class="checkout-security-visual" aria-hidden="true">
                     <span class="checkout-security-visual__ring checkout-security-visual__ring--outer"></span>
                     <span class="checkout-security-visual__ring checkout-security-visual__ring--inner"></span>
@@ -422,7 +422,7 @@
                     <div v-for="item in localizedStatusDetailRows" :key="item.label" class="checkout-status-detail__row">
                         <span>{{ item.label }}</span>
                         <PaymentLogoGroup
-                            v-if="item.type === 'paymentLogo'"
+                            v-if="item.type === 'paymentLogo' && item.logoKeys?.length"
                             class="checkout-status-detail__payment-logo"
                             :keys="item.logoKeys"
                             size="sm"
@@ -436,7 +436,7 @@
                     {{ localizedStatusConfig.message }}
                 </div>
 
-                <p v-if="redirectCountdown !== null" class="checkout-redirect-countdown" role="status">
+                <p v-if="redirectCountdown !== null" class="checkout-redirect-countdown" role="status" data-html2canvas-ignore>
                     {{ t('status.redirectCountdown', { seconds: redirectCountdown }) }}
                 </p>
 
@@ -464,7 +464,7 @@
                     <p>{{ t('status.processingHint') }}</p>
                 </div>
 
-                <div class="checkout-status-actions">
+                <div class="checkout-status-actions" data-html2canvas-ignore>
                     <button
                         v-if="statusViewState === 'failed' && retryAvailable"
                         class="checkout-status-button checkout-status-button--primary"
@@ -507,19 +507,41 @@
                         {{ t('status.returnToMerchant') }}
                     </button>
                 </div>
-                <p v-if="receiptError" class="checkout-receipt-error" role="alert">
+                <p v-if="receiptError" class="checkout-receipt-error" role="alert" data-html2canvas-ignore>
                     {{ receiptError }}
                 </p>
             </article>
         </section>
 
+        <dialog
+            ref="amountLimitDialog"
+            class="checkout-status-card checkout-amount-limit-dialog"
+            aria-labelledby="checkout-amount-limit-title"
+            aria-describedby="checkout-amount-limit-message"
+            @close="resumeAfterAmountLimit"
+        >
+            <div class="checkout-amount-limit-dialog__icon" aria-hidden="true">
+                <img :src="failedStatusIcon" alt="" width="36" height="36" />
+            </div>
+            <h2 id="checkout-amount-limit-title" class="checkout-amount-limit-dialog__title">
+                {{ t('checkout.amountLimitTitle') }}
+            </h2>
+            <p id="checkout-amount-limit-message" class="checkout-status-description">
+                {{ t('checkout.amountLimitMessage') }}
+            </p>
+            <form method="dialog" class="checkout-status-actions">
+                <button class="checkout-status-button checkout-status-button--primary" type="submit" autofocus>
+                    {{ t('checkout.amountLimitAction') }}
+                </button>
+            </form>
+        </dialog>
         <CheckoutTrustFooter />
     </main>
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
-import { PaymentLogoGroup, formatMoneyAmount, getSystemBrand, resolveTransactionStatusIcon, type PaymentLogoKey } from '@acquiring/shared';
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import { CheckoutMerchantLogo, CheckoutOrderSummary, PaymentLogoGroup, PaymentLogoMark, formatMoneyAmount, getPaymentLogo, getSystemBrand, resolveTransactionStatusIcon, resolvePaymentLogoKeys, type PaymentLogoKey } from '@acquiring/shared';
 import { useI18n } from 'vue-i18n';
 import { setLocale } from './i18n';
 import { listCheckoutCountries, type CheckoutCountryConfig } from './api/checkoutConfig';
@@ -528,23 +550,30 @@ import {
     queryCheckoutSession,
     resolveCheckoutCardBin,
     returnCheckoutThreeDs,
+    authorizeCheckoutWallet,
     submitCheckoutPayment,
     type CheckoutPageState,
     type HostedCheckoutClientContext,
-    type HostedCheckoutCardDataEnvelope,
-    type HostedCheckoutCardEncryption,
     type HostedCheckoutPaymentMethod,
     type HostedCheckoutPaymentResult,
     type HostedCheckoutMerchantReturnFormFields,
     type HostedCheckoutSession,
+    type WalletAuthorizationAction,
+    type WalletAuthorizationState,
 } from './api/hostedCheckout';
 import CheckoutTrustFooter from './components/CheckoutTrustFooter.vue';
-import { downloadReceiptPdf, type ReceiptRow, type ReceiptStatus } from './utils/receiptPdf';
-import { resolveMerchantPostUrl } from './utils/urlSecurity';
+import CheckoutTopbar from './components/CheckoutTopbar.vue';
+import { downloadReceiptPdf } from './utils/receiptPdf';
+import { resolveMerchantPostUrl, resolveWalletAuthorizationUrl } from './utils/urlSecurity';
+import PaymentMethodCarousel from './components/PaymentMethodCarousel.vue';
+import { checkoutCountryCode, checkoutMerchantLogoKeys, checkoutPaymentLogoKeys, checkoutResultLogoKeys, filterCheckoutPaymentMethods } from './utils/checkoutPresentation';
+import { cardEncryptionSupported, encryptCheckoutCardData } from './utils/cardEncryption';
 
 type CheckoutRuntimeState = 'loading' | 'checkout' | 'threeDs' | 'success' | 'failed' | 'pending' | 'processing' | 'blocked';
 type CheckoutStatusViewState = 'success' | 'failed' | 'pending' | 'processing' | 'blocked';
 type CheckoutLocale = 'en-US' | 'zh-CN';
+type PaymentComponentState = 'READY' | 'NOT_INTEGRATED' | 'BACKEND_UNAVAILABLE'
+    | 'UNSUPPORTED_ENVIRONMENT' | 'LOADING' | 'LOAD_FAILED' | 'REDIRECT_AVAILABLE';
 
 interface PaymentOption {
     id: string;
@@ -555,6 +584,8 @@ interface PaymentOption {
     brands: string[];
     logoKeys: PaymentLogoKey[];
     threeDsMode?: string;
+    canSubmit: boolean;
+    componentState: PaymentComponentState;
 }
 
 interface FieldError {
@@ -606,20 +637,9 @@ interface ThreeDsContinuationContext {
 
 const DEFAULT_LOCALE: CheckoutLocale = 'en-US';
 const LOCALE_KEY = 'acquiring_checkout_locale';
-const COUNTRY_KEY = 'acquiring_checkout_country';
 const MANUAL_LOCALE_KEY = 'acquiring_checkout_locale_manual';
 const DEVICE_ID_KEY = 'acquiring_checkout_device_id';
 const LANGUAGE_OPTIONS: CheckoutLocale[] = ['en-US', 'zh-CN'];
-const LANGUAGE_FLAG_ASSETS: Record<CheckoutLocale, { src: string; alt: string }> = {
-    'en-US': {
-        src: new URL('./assets/flags/us.svg', import.meta.url).href,
-        alt: 'English',
-    },
-    'zh-CN': {
-        src: new URL('./assets/flags/cn.svg', import.meta.url).href,
-        alt: '中文',
-    },
-};
 const POLLING_MAX_ATTEMPTS = 30;
 const THREE_DS_RECOVERY_WAIT_SECONDS = 660;
 const THREE_DS_METHOD_WAIT_MS = 10_000;
@@ -644,6 +664,7 @@ const CARD_BRAND_LOGOS: Record<string, PaymentLogoKey> = {
     AMERICAN_EXPRESS: 'americanExpress',
     DISCOVER: 'discover',
     DINERS: 'dinersClub',
+    DINERS_CLUB: 'dinersClub',
     UNIONPAY: 'unionPay',
 };
 const FAILURE_REASON_I18N_KEYS: Record<string, string> = {
@@ -664,7 +685,6 @@ const FAILURE_REASON_I18N_KEYS: Record<string, string> = {
 const checkoutBrand = getSystemBrand('checkout');
 const { t, locale } = useI18n();
 const language = ref(locale.value);
-const activeLocaleFlag = computed(() => LANGUAGE_FLAG_ASSETS[normalizeLocale(language.value)]);
 const runtimeState = ref<CheckoutRuntimeState>('loading');
 const statusViewState = computed<CheckoutStatusViewState>(() => {
     if (runtimeState.value === 'success') {
@@ -683,9 +703,10 @@ const statusViewState = computed<CheckoutStatusViewState>(() => {
 });
 
 const processingStatusIcon = resolveTransactionStatusIcon('PROCESSING');
+const failedStatusIcon = resolveTransactionStatusIcon('FAILED');
 const resultStatusIcon = computed(() => {
     if (statusViewState.value === 'failed') {
-        return resolveTransactionStatusIcon('FAILED');
+        return failedStatusIcon;
     }
     if (statusViewState.value === 'pending') {
         return resolveTransactionStatusIcon('PENDING');
@@ -696,8 +717,15 @@ const session = ref<HostedCheckoutSession | null>(null);
 const paymentResult = ref<HostedCheckoutPaymentResult | null>(null);
 const selectedPaymentMethod = ref('');
 const countryOptions = ref<CheckoutCountryConfig[]>([]);
-const selectedCountryCode = ref(readStoredValue(COUNTRY_KEY));
+const selectedCountryCode = ref('');
+const countryManuallySelected = ref(false);
+const countrySearch = ref('');
+const filteredCountries = computed(() => {
+    const query = countrySearch.value.trim().toLocaleLowerCase();
+    return countryOptions.value.filter((country) => !query || [country.countryName, country.countryNameLocal, country.countryCode, country.countryCodeAlpha3].some((value) => value.toLocaleLowerCase().includes(query)));
+});
 const countryDropdownOpen = ref(false);
+const countrySelectRoot = ref<HTMLElement | null>(null);
 const countryLoadFailed = ref(false);
 const countryLoading = ref(false);
 const threeDsFrame = ref<HTMLIFrameElement | null>(null);
@@ -722,9 +750,12 @@ const initErrorText = computed(() => initErrorKey.value ? t(initErrorKey.value) 
 const threeDsReturnHandling = ref(false);
 const threeDsContinuation = ref<ThreeDsContinuationContext | null>(null);
 const threeDsMethodTimer = ref<number | null>(null);
+const receiptPage = ref<HTMLElement>();
 const receiptDownloading = ref(false);
 const receiptError = ref('');
 const attemptRequestId = ref(createAttemptRequestId());
+const amountLimitDialog = ref<HTMLDialogElement | null>(null);
+const SINGLE_AMOUNT_LIMIT = 'T4001';
 const resolvedCardBin = ref('');
 const resolvedCardBrand = ref('');
 const resolvedCardSupported = ref<boolean | null>(null);
@@ -791,14 +822,27 @@ const paymentDeadlineText = computed(() => {
     if (remaining <= 0) {
         return t('checkout.paymentDeadlineExpiredValue');
     }
-    const hours = Math.floor(remaining / 3600);
+    const days = Math.floor(remaining / 86400);
+    const hours = Math.floor((remaining % 86400) / 3600);
     const minutes = Math.floor((remaining % 3600) / 60);
     const seconds = remaining % 60;
-    return [hours, minutes, seconds].map((value) => String(value).padStart(2, '0')).join(':');
+    const units = [
+        { value: days, label: 'checkout.paymentDeadlineDays' },
+        { value: hours, label: 'checkout.paymentDeadlineHours' },
+        { value: minutes, label: 'checkout.paymentDeadlineMinutes' },
+        { value: seconds, label: 'checkout.paymentDeadlineSeconds' },
+    ];
+    const firstUnit = units.findIndex(({ value }) => value > 0);
+    return units.slice(firstUnit).map(({ value, label }, index) => t(label, {
+        value: index === 0 ? value : String(value).padStart(2, '0'),
+    })).join(' ');
 });
 const failureReasonText = computed(() => localizedFailureReason(paymentResult.value?.failure?.reasonCode));
 const failureHelpText = computed(() => failureReasonText.value);
-const hasMerchantRedirect = computed(() => resolveMerchantRedirectUrl() !== null);
+const systemFailure = computed(() => normalizeCode(paymentResult.value?.failure?.reasonCode) === 'F2000');
+const hasMerchantRedirect = computed(() => (
+    statusViewState.value === 'success' && resolveMerchantRedirectUrl() !== null
+));
 const threeDsHtml = computed(() => paymentResult.value?.threeDsAction?.actionType === 'HTML'
     ? paymentResult.value?.threeDsAction?.html || ''
     : '');
@@ -807,19 +851,12 @@ const threeDsFrameKey = computed(() => (
     `${paymentResult.value?.checkoutAttemptId || 'pending'}:${threeDsPhase.value || 'unknown'}`
 ));
 
-const paymentHeaderLogoKeys = computed<PaymentLogoKey[]>(() => {
-    const logos = supportedPaymentMethods.value.flatMap((method) => method.logoKeys);
-    return uniqueLogos(logos);
-});
-const trustbarLogoKeys = computed<PaymentLogoKey[]>(() => paymentHeaderLogoKeys.value);
-
 const selectedCountry = computed(() => (
-    countryOptions.value.find((country) => country.countryCode === selectedCountryCode.value)
-    || countryOptions.value[0]
+    countryOptions.value.find((country) => country.countryCodeAlpha3 === selectedCountryCode.value)
 ));
 
 const selectedCountryIcon = computed(() => (
-    selectedCountry.value?.flagIconUrl ? '' : 'GL'
+    selectedCountry.value?.flagIconUrl ? '' : '🌐'
 ));
 
 const selectedCountryLabel = computed(() => (
@@ -827,11 +864,58 @@ const selectedCountryLabel = computed(() => (
 ));
 
 const supportedPaymentMethods = computed<PaymentOption[]>(() => {
-    const methods = session.value?.paymentMethods || [];
-    return methods
-        .filter((method) => normalizeCode(method.paymentMethod) === 'BANK_CARD')
-        .map((method) => toPaymentOption(method));
+    const sessionMethods = session.value?.paymentOptions;
+    const defaults = session.value?.paymentMethods || [];
+    const methods = filterCheckoutPaymentMethods(
+        sessionMethods ?? defaults.filter((method) => normalizeCode(method.paymentMethod) === 'BANK_CARD'),
+        session.value?.paymentCountryScopes,
+        selectedCountryCode.value,
+    );
+    const grouped = new Map<string, HostedCheckoutPaymentMethod>();
+    for (const method of methods) {
+        const code = normalizeCode(method.paymentMethod);
+        if (!code) continue;
+        const prior = grouped.get(code);
+        const canSubmit = code === 'BANK_CARD' && (sessionMethods == null || method.serverSubmitAllowed === true);
+        grouped.set(code, {
+            ...method,
+            paymentMethod: code,
+            brands: Array.from(new Set([...(prior?.brands ?? []), ...(method.brands ?? [])])),
+            serverSubmitAllowed: Boolean(prior?.serverSubmitAllowed || canSubmit),
+            threeDsMode: prior?.threeDsMode === 'AUTO' ? 'AUTO' : method.threeDsMode,
+        });
+    }
+    const options = Array.from(grouped.values(), toPaymentOption);
+    return [
+        ...options.filter((method) => method.paymentMethod === 'BANK_CARD'),
+        ...options.filter((method) => method.paymentMethod !== 'BANK_CARD'),
+    ];
 });
+const trustbarLogoKeys = computed<PaymentLogoKey[]>(() => session.value?.paymentCountryScopes != null
+    ? checkoutPaymentLogoKeys(supportedPaymentMethods.value, resolvePaymentLogoKeys)
+    : checkoutMerchantLogoKeys(session.value?.merchant, session.value?.paymentMethods || [], resolvePaymentLogoKeys));
+
+const refreshingCardSetup = ref(false);
+const cardSetupFailed = ref(false);
+const paymentList = ref<HTMLDivElement | null>(null);
+const showAllPaymentMethods = ref(false);
+const pinnedPaymentMethod = ref('');
+const primaryPaymentMethods = computed(() => {
+    const methods = supportedPaymentMethods.value;
+    const visible = methods.slice(0, 4);
+    const pinned = methods.find((method) => method.id === pinnedPaymentMethod.value);
+    if (pinned && !visible.includes(pinned)) visible[3] = pinned;
+    return visible;
+});
+const additionalPaymentMethods = computed(() => supportedPaymentMethods.value.filter(
+    (method) => !primaryPaymentMethods.value.includes(method),
+));
+const additionalPaymentLogos = computed(() => uniqueLogos(additionalPaymentMethods.value
+    .map((method) => method.logoKeys[0])
+    .filter((logo): logo is PaymentLogoKey => Boolean(logo))).slice(0, 4));
+const visiblePaymentMethods = computed(() => showAllPaymentMethods.value
+    ? [...primaryPaymentMethods.value, ...additionalPaymentMethods.value]
+    : primaryPaymentMethods.value);
 
 const orderItems = computed(() => {
     const parsedItems = parseOrderItems(order.value?.itemsJson);
@@ -839,19 +923,15 @@ const orderItems = computed(() => {
         return parsedItems.map((item, index) => ({
             initial: item.name?.slice(0, 1).toUpperCase() || String(index + 1),
             name: item.name || t('checkout.orderItemFallback', { index: index + 1 }),
-            meta: [
-                item.currency || order.value?.currency,
-                item.amount,
-                item.quantity ? `x ${item.quantity}` : '',
-            ].filter(Boolean).join(' '),
+            meta: item.quantity ? t('checkout.itemQuantity', { count: item.quantity }) : '',
             amount: formatMoney(item.amount, item.currency || order.value?.currency),
         }));
     }
+    if (!order.value?.subject && !order.value?.description) return [];
     return [{
         initial: (order.value?.subject || 'O').slice(0, 1).toUpperCase(),
         name: order.value?.subject || t('checkout.orderItemDefault'),
         meta: order.value?.description || t('checkout.orderItemDescriptionFallback'),
-        amount: formattedAmount.value,
     }];
 });
 
@@ -860,12 +940,12 @@ const localizedStatusDetailRows = computed(() => {
     const rows = [
         { label: t('status.amount'), value: formattedResultAmount.value },
         { label: t('status.merchantOrder'), value: result?.merchantOrderNo || order.value?.orderNo || '-' },
-        { label: t('status.paymentMethod'), value: '', type: 'paymentLogo', logoKeys: statusPaymentLogoKeys.value },
+        { label: t('status.paymentMethod'), value: t('checkout.bankCardLabel'), type: 'paymentLogo', logoKeys: statusPaymentLogoKeys.value },
     ];
     if (statusViewState.value === 'success') {
         rows.push(
             { label: t('status.authorizationCode'), value: result?.authCode || '-' },
-            { label: t('status.paymentId'), value: result?.transactionId || paymentResult.value?.checkoutAttemptId || '-' },
+            { label: t('status.paymentId'), value: result?.transactionId || '-' },
             { label: t('status.time'), value: formatDateTime(result?.transactionDateTime) },
         );
         return rows;
@@ -883,7 +963,7 @@ const localizedStatusDetailRows = computed(() => {
         ];
     }
     rows.push(
-        { label: t('status.paymentId'), value: paymentResult.value?.checkoutAttemptId || '-' },
+        { label: t('status.paymentAttemptId'), value: paymentResult.value?.checkoutAttemptId || '-' },
         { label: t('status.pollingInterval'), value: t('status.pollingIntervalValue', { seconds: pollingIntervalSeconds.value }) },
     );
     return rows;
@@ -924,7 +1004,7 @@ const localizedStatusConfig = computed(() => {
             eyebrow: t('status.failedEyebrow'),
             title: t('status.failedTitle'),
             description: t('status.failedDescription'),
-            message: t('status.failedMessage'),
+            message: t(systemFailure.value ? 'status.systemFailureHelp' : 'status.failedMessage'),
             primaryAction: retryAvailable.value ? t('status.failedPrimary') : t('status.failedSecondary'),
             secondaryAction: t('status.failedSecondary'),
         };
@@ -964,32 +1044,53 @@ const localizedStatusConfig = computed(() => {
 
 const selectedMethod = computed(() => (
     supportedPaymentMethods.value.find((method) => method.id === selectedPaymentMethod.value)
-    || supportedPaymentMethods.value[0]
 ));
-const selectedMethodLabel = computed(() => selectedMethod.value?.label || '');
-const statusPaymentLogoKeys = computed<PaymentLogoKey[]>(() => {
-    const resultLogo = CARD_BRAND_LOGOS[normalizeCode(paymentResult.value?.result?.cardBrand)];
-    if (resultLogo) {
-        return [resultLogo];
+const walletAuthorizationSelected = computed(() => selectedMethod.value?.componentState === 'REDIRECT_AVAILABLE');
+const walletAuthorizationState = ref<WalletAuthorizationState | null>(null);
+const walletAuthorizationLoading = ref(false);
+const walletAuthorizationError = ref('');
+// 此引用位于选中支付方式的循环行中，Vue 将其收集为数组。
+const walletActionButton = ref<HTMLButtonElement[]>([]);
+const payerDetails = ref<HTMLElement | null>(null);
+let walletAuthorizationSequence = 0;
+
+watch(selectedPaymentMethod, () => {
+    walletAuthorizationSequence++;
+    walletAuthorizationState.value = null;
+    walletAuthorizationLoading.value = false;
+    walletAuthorizationError.value = '';
+    if (selectedPaymentMethod.value === 'BANK_CARD' && resolvedCardBrand.value) {
+        applyCardBrandValidation();
     }
-    const firstSelectedLogo = selectedMethod.value?.logoKeys?.[0];
-    return firstSelectedLogo ? [firstSelectedLogo] : ['visa'];
-});
+}, { flush: 'sync' });
+const statusPaymentLogoKeys = computed<PaymentLogoKey[]>(() => checkoutResultLogoKeys(
+    paymentResult.value?.result?.paymentMethod,
+    paymentResult.value?.result?.cardBrand,
+    resolvePaymentLogoKeys,
+    ['bankCard'],
+));
 const pollingIntervalSeconds = computed(() => (
     paymentResult.value?.polling?.intervalSeconds
     || checkoutInfo.value?.pollingIntervalSeconds
     || 3
 ));
 
-watch(supportedPaymentMethods, (methods) => {
-    if (!methods.some((method) => method.id === selectedPaymentMethod.value)) {
-        selectedPaymentMethod.value = methods[0]?.id || '';
+let initialPaymentChoiceMade = false;
+watch(supportedPaymentMethods, (methods, previous) => {
+    if (previous?.some((method) => method.paymentMethod === 'BANK_CARD')
+        && !methods.some((method) => method.paymentMethod === 'BANK_CARD')) {
+        clearSensitiveCardData();
     }
-}, { immediate: true });
-
-watch(selectedCountry, (country) => {
-    if (country?.countryCode) {
-        selectedCountryCode.value = country.countryCode;
+    if (!initialPaymentChoiceMade && methods.length > 0) {
+        initialPaymentChoiceMade = true;
+        selectedPaymentMethod.value = methods.find((method) => method.paymentMethod === 'BANK_CARD'
+            && ['READY', 'LOAD_FAILED', 'LOADING'].includes(method.componentState))?.id
+            || methods.find((method) => method.componentState === 'REDIRECT_AVAILABLE')?.id
+            || methods[0]?.id || '';
+    } else if (selectedPaymentMethod.value
+        && !methods.some((method) => method.id === selectedPaymentMethod.value)) {
+        selectedPaymentMethod.value = '';
+        formMessageKey.value = methods.length ? 'checkout.paymentMethodChanged' : '';
     }
 }, { immediate: true });
 
@@ -997,10 +1098,20 @@ function handleLocaleChange(value: string) {
     applyLocale(normalizeLocale(value), true);
 }
 
+function closeCountryOutside(event: PointerEvent) {
+    if (event.target instanceof Node && !countrySelectRoot.value?.contains(event.target)) countryDropdownOpen.value = false;
+}
+
 function handleCountryChange(countryCode: string) {
+    if (submitting.value || walletAuthorizationLoading.value) return;
     selectedCountryCode.value = countryCode;
     countryDropdownOpen.value = false;
-    writeStoredValue(COUNTRY_KEY, countryCode);
+    countryManuallySelected.value = true;
+    countrySearch.value = '';
+    delete fieldErrors.country;
+    if (resolvedCardBrand.value && selectedMethod.value?.paymentMethod === 'BANK_CARD') {
+        applyCardBrandValidation();
+    }
 }
 
 function applyLocale(value: CheckoutLocale, manual: boolean) {
@@ -1063,15 +1174,13 @@ async function loadCountries() {
     } catch {
         countryLoadFailed.value = true;
         countryOptions.value = [];
-        selectedCountryCode.value = '';
     } finally {
         countryLoading.value = false;
     }
-    if (!countryOptions.value.some((country) => country.countryCode === selectedCountryCode.value)) {
-        selectedCountryCode.value = countryOptions.value[0]?.countryCode || '';
-        if (selectedCountryCode.value) {
-            writeStoredValue(COUNTRY_KEY, selectedCountryCode.value);
-        }
+    if (countryOptions.value.length) {
+        selectedCountryCode.value = checkoutCountryCode(
+            countryOptions.value, selectedCountryCode.value, session.value?.paymentCountryScopes == null,
+        );
     }
 }
 
@@ -1127,6 +1236,7 @@ async function initializeCheckout() {
 }
 
 function hydrateSession(response: HostedCheckoutSession) {
+    cardSetupFailed.value = false;
     session.value = response;
     paymentResult.value = response.paymentResult || null;
     startPaymentDeadline(response.checkout?.expireTime, response.checkout?.serverTime);
@@ -1135,6 +1245,12 @@ function hydrateSession(response: HostedCheckoutSession) {
 
 function hydratePrefill(response: HostedCheckoutSession) {
     const prefill = response.billingInfo || response.payerInfo;
+    if (!countryManuallySelected.value) {
+        const country = response.billingInfo?.country || response.payerInfo?.country;
+        selectedCountryCode.value = countryOptions.value.length
+            ? checkoutCountryCode(countryOptions.value, country, response.paymentCountryScopes == null)
+            : normalizeCode(country);
+    }
     if (!prefill) {
         return;
     }
@@ -1146,29 +1262,148 @@ function hydratePrefill(response: HostedCheckoutSession) {
     billingForm.city = prefill.city || '';
     billingForm.street = prefill.street || '';
     billingForm.postal = prefill.postal || '';
-    if (prefill.country) {
-        selectedCountryCode.value = normalizeCode(prefill.country);
-    }
     if (!cardForm.cardholderName) {
         cardForm.cardholderName = [prefill.firstName, prefill.lastName].filter(Boolean).join(' ');
     }
 }
 
-async function handleSubmitPayment() {
-    if (submitting.value || paymentDeadlineExpired.value) {
-        if (paymentDeadlineExpired.value) {
-            await refreshSessionAfterPaymentDeadline();
+function selectPaymentMethod(methodId: string) {
+    if (submitting.value) return;
+    selectedPaymentMethod.value = methodId;
+    if (formMessageKey.value === 'checkout.paymentMethodChanged') formMessageKey.value = '';
+    if (!showAllPaymentMethods.value) pinnedPaymentMethod.value = methodId;
+}
+
+async function runWalletAuthorization(action: WalletAuthorizationAction) {
+    const selected = selectedMethod.value;
+    const checkout = session.value;
+    if (selected?.componentState !== 'REDIRECT_AVAILABLE' || !checkout || submitting.value
+        || walletAuthorizationLoading.value || paymentSubmissionExpired(checkout.checkout)) return;
+    if (action === 'PREPARE' && walletAuthorizationState.value) return;
+    if (action === 'OPEN' && walletAuthorizationState.value !== 'READY') return;
+    let billingCardHolderInfo;
+    let payerCountry;
+    if (checkout.paymentLink && action !== 'STATUS') {
+        clearFieldErrors();
+        validatePayerDetails();
+        if (Object.keys(fieldErrors).length) {
+            await nextTick();
+            payerDetails.value?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+            return;
         }
+        billingCardHolderInfo = checkoutBillingInfo();
+    } else if (checkout.paymentCountryScopes != null && action !== 'STATUS') {
+        if (!selectedCountryCode.value) {
+            fieldErrors.country = validationError('required');
+            countrySelectRoot.value?.querySelector('button')?.focus();
+            return;
+        }
+        payerCountry = selectedCountryCode.value;
+    }
+    const sequence = ++walletAuthorizationSequence;
+    walletAuthorizationError.value = '';
+    const failureMessage = 'checkout.walletAuthorization.openFailed';
+    walletAuthorizationLoading.value = action === 'PREPARE';
+    submitting.value = action !== 'PREPARE';
+    try {
+        let { state, redirectUrl, reasonCode } = await authorizeCheckoutWallet({
+            opaqueToken: routeToken.value, checkoutSessionId: checkout.checkoutSessionId,
+            paymentMethod: selected.paymentMethod, action, billingCardHolderInfo, payerCountry,
+            attemptRequestId: action === 'PREPARE' ? attemptRequestId.value : undefined,
+        });
+        if (sequence !== walletAuthorizationSequence || session.value !== checkout
+            || paymentSubmissionExpired(checkout.checkout)) return;
+        if (action === 'PREPARE' && state === 'READY') {
+            walletAuthorizationLoading.value = false;
+            submitting.value = true;
+            ({ state, redirectUrl, reasonCode } = await authorizeCheckoutWallet({
+                opaqueToken: routeToken.value,
+                checkoutSessionId: checkout.checkoutSessionId,
+                paymentMethod: selected.paymentMethod,
+                action: 'OPEN',
+                billingCardHolderInfo,
+                payerCountry,
+            }));
+            if (sequence !== walletAuthorizationSequence || session.value !== checkout
+                || paymentSubmissionExpired(checkout.checkout)) return;
+        }
+        if (state === 'FAILED' && reasonCode === SINGLE_AMOUNT_LIMIT) {
+            showAmountLimit();
+            return;
+        }
+        if (state === 'READY') {
+            const approvalUrl = resolveWalletAuthorizationUrl(redirectUrl);
+            if (!approvalUrl) {
+                walletAuthorizationError.value = failureMessage;
+                return;
+            }
+            if (action === 'OPEN' || action === 'PREPARE') {
+                clearSensitiveCardData();
+                window.location.assign(approvalUrl);
+                return;
+            }
+        }
+        if (action === 'PREPARE' && state === 'UNKNOWN') {
+            walletAuthorizationError.value = failureMessage;
+            return;
+        }
+        walletAuthorizationState.value = state;
+    } catch {
+        if (sequence === walletAuthorizationSequence) {
+            if (action === 'STATUS') {
+                walletAuthorizationState.value = 'UNKNOWN';
+            } else {
+                walletAuthorizationError.value = failureMessage;
+            }
+        }
+    } finally {
+        if (sequence === walletAuthorizationSequence) walletAuthorizationLoading.value = false;
+        submitting.value = false;
+    }
+}
+
+async function toggleMorePaymentMethods(event: MouseEvent) {
+    if (showAllPaymentMethods.value) pinnedPaymentMethod.value = selectedPaymentMethod.value;
+    showAllPaymentMethods.value = !showAllPaymentMethods.value;
+    if (showAllPaymentMethods.value && event.detail === 0) {
+        await nextTick();
+        const optionButtons = paymentList.value?.querySelectorAll<HTMLButtonElement>('.checkout-payment-option__select');
+        optionButtons?.[primaryPaymentMethods.value.length]?.focus();
+    }
+}
+
+function paymentSubmissionExpired(checkout: HostedCheckoutSession['checkout']): boolean {
+    const expiresAt = parseTimestamp(checkout?.expireTime);
+    return paymentDeadlineExpired.value
+        || (expiresAt !== null && Date.now() + serverClockOffsetMs.value >= expiresAt);
+}
+
+async function handleSubmitPayment() {
+    if (submitting.value) return;
+    if (paymentSubmissionExpired(session.value?.checkout)) {
+        await refreshSessionAfterPaymentDeadline();
         return;
     }
     formMessageKey.value = '';
-    if (!validateForm() || !routeToken.value || !session.value || !selectedMethod.value) {
+    const method = selectedMethod.value;
+    const sourceSession = session.value;
+    const token = routeToken.value;
+    const requestId = attemptRequestId.value;
+    if (method?.paymentMethod !== 'BANK_CARD' || !method.canSubmit || !validateForm() || !token || !sourceSession) {
         return;
     }
+    const mayContinue = () => session.value === sourceSession
+        && routeToken.value === token
+        && attemptRequestId.value === requestId
+        && selectedMethod.value?.id === method.id
+        && selectedMethod.value.canSubmit
+        && !paymentSubmissionExpired(sourceSession.checkout)
+        && runtimeState.value === 'checkout';
     submitting.value = true;
     clearPolling();
+    let encrypting = false;
     try {
-        if (!await ensureCardBrandSupported()) {
+        if (!await ensureCardBrandSupported() || !mayContinue()) {
             return;
         }
         const expiry = parseExpiry(cardForm.expiry);
@@ -1179,19 +1414,9 @@ async function handleSubmitPayment() {
             securityCode: digitsOnly(cardForm.cvc),
             cardholderName: cardForm.cardholderName,
         };
-        const billingCardHolderInfo = {
-            firstName: billingForm.firstName,
-            lastName: billingForm.lastName,
-            email: billingForm.email,
-            phone: billingForm.phone,
-            country: selectedCountryCode.value,
-            state: billingForm.state,
-            city: billingForm.city,
-            street: billingForm.street,
-            postal: billingForm.postal,
-        };
-        if (isDevToken(routeToken.value)) {
-            if (routeToken.value === 'dev-3ds') {
+        const billingCardHolderInfo = checkoutBillingInfo();
+        if (isDevToken(token)) {
+            if (token === 'dev-3ds') {
                 threeDsContinuation.value = { cardData, billingCardHolderInfo };
                 cardForm.cvc = '';
                 devStatusPolls.value = 0;
@@ -1201,24 +1426,28 @@ async function handleSubmitPayment() {
             handlePaymentResult(mockSuccessResult());
             return;
         }
-        const cardDataEnvelope = await encryptCardData(
-            session.value.cardEncryption,
-            session.value.checkoutSessionId,
-            attemptRequestId.value,
+        encrypting = true;
+        const cardDataEnvelope = await encryptCheckoutCardData(
+            sourceSession.cardEncryption,
+            sourceSession.checkoutSessionId,
+            requestId,
             cardData,
         );
+        encrypting = false;
+        if (!mayContinue()) return;
         threeDsContinuation.value = { cardData, billingCardHolderInfo };
         cardForm.cvc = '';
         const response = await submitCheckoutPayment({
-            opaqueToken: routeToken.value,
-            checkoutSessionId: session.value.checkoutSessionId,
-            attemptRequestId: attemptRequestId.value,
-            paymentMethod: selectedMethod.value.paymentMethod,
+            opaqueToken: token,
+            checkoutSessionId: sourceSession.checkoutSessionId,
+            attemptRequestId: requestId,
+            paymentMethod: method.paymentMethod,
             cardDataEnvelope,
             billingCardHolderInfo,
             clientContext: buildClientContext(),
         });
         handlePaymentResult(response);
+        if (response.failure?.reasonCode === SINGLE_AMOUNT_LIMIT) showAmountLimit();
     } catch {
         clearThreeDsContinuation();
         if (isDevToken(routeToken.value)) {
@@ -1226,8 +1455,12 @@ async function handleSubmitPayment() {
             handlePaymentResult(await mockThreeDsRequiredResult());
             return;
         }
-        formMessageKey.value = 'checkout.submitFailed';
-        await refreshSessionEncryption();
+        if (encrypting) {
+            cardSetupFailed.value = true;
+        } else {
+            formMessageKey.value = 'checkout.submitFailed';
+            await refreshSessionEncryption();
+        }
     } finally {
         submitting.value = false;
     }
@@ -1297,7 +1530,8 @@ async function refreshPaymentStatus() {
 }
 
 async function handleThreeDsReturnMessage(event: MessageEvent) {
-    if (!threeDsFrame.value || event.source !== threeDsFrame.value.contentWindow) {
+    const frame = threeDsFrame.value?.contentWindow;
+    if (!frame || !isWithinThreeDsFrame(event.source, frame)) {
         return;
     }
     const payload = normalizeThreeDsReturnMessage(event.data);
@@ -1332,6 +1566,18 @@ async function handleThreeDsReturnMessage(event: MessageEvent) {
     }
 }
 
+function isWithinThreeDsFrame(source: MessageEventSource | null, frame: Window): boolean {
+    // 发卡行可能在收银台 3DS iframe 内再创建一层挑战窗口。
+    let current = source as Window | null;
+    while (current && current !== window) {
+        if (current === frame) return true;
+        const parent = current.parent;
+        if (parent === current) return false;
+        current = parent;
+    }
+    return false;
+}
+
 async function continueThreeDs(payload: ThreeDsReturnMessage) {
     const continuation = threeDsContinuation.value;
     const action = paymentResult.value?.threeDsAction;
@@ -1341,7 +1587,7 @@ async function continueThreeDs(payload: ThreeDsReturnMessage) {
     if (!continuation || !action?.cardEncryption || !checkoutSessionId || !checkoutAttemptId || !threeDsReturnToken) {
         throw new Error('3DS continuation context is unavailable');
     }
-    const cardDataEnvelope = await encryptCardData(
+    const cardDataEnvelope = await encryptCheckoutCardData(
         action.cardEncryption,
         checkoutSessionId,
         attemptRequestId.value,
@@ -1422,6 +1668,9 @@ function clearSensitiveCardData() {
     cardForm.cardNumber = '';
     cardForm.expiry = '';
     cardForm.cvc = '';
+    delete fieldErrors.cardNumber;
+    delete fieldErrors.expiry;
+    delete fieldErrors.cvc;
     resetCardBinResolution();
 }
 
@@ -1434,11 +1683,12 @@ function normalizeThreeDsReturnMessage(data: unknown): ThreeDsReturnMessage | nu
 }
 
 function matchesActiveThreeDsAttempt(payload: ThreeDsReturnMessage): boolean {
-    // 3DS bridge may run in a sandboxed iframe with an opaque origin, so the final trust check stays on the backend return token.
+    const expectedToken = extractThreeDsReturnToken(paymentResult.value?.threeDsAction?.returnUrl);
     return runtimeState.value === 'threeDs'
         && Boolean(payload.checkoutSessionId)
         && Boolean(payload.checkoutAttemptId)
         && Boolean(payload.threeDsReturnToken)
+        && (isDevToken(routeToken.value) || (Boolean(expectedToken) && payload.threeDsReturnToken === expectedToken))
         && payload.checkoutSessionId === session.value?.checkoutSessionId
         && payload.checkoutAttemptId === paymentResult.value?.checkoutAttemptId;
 }
@@ -1475,10 +1725,10 @@ function applyPageState(pageState?: string) {
     }
     if (state === 'FAILED_RETRYABLE' || state === 'FAILED_FINAL' || state === 'EXPIRED' || state === 'CANCELLED') {
         clearPolling();
+        clearMerchantRedirect();
         clearThreeDsContinuation();
         clearSensitiveCardData();
         runtimeState.value = 'failed';
-        startMerchantRedirectCountdown();
         return;
     }
     if (state === 'THREE_DS_REQUIRED') {
@@ -1521,7 +1771,7 @@ function applyPageState(pageState?: string) {
     blockCheckout('checkout.invalidLink');
 }
 
-/** 使用服务端响应时间校准 24 小时提交截止倒计时。 */
+/** 使用服务端响应时间校准提交截止倒计时，兼容跨天有效期。 */
 function startPaymentDeadline(expireTime?: string, serverTime?: string) {
     clearPaymentDeadline();
     const expireAt = parseTimestamp(expireTime);
@@ -1620,6 +1870,18 @@ function clearPaymentDeadline() {
     }
 }
 
+function showAmountLimit() {
+    clearSensitiveCardData();
+    const dialog = amountLimitDialog.value;
+    if (dialog && !dialog.open) dialog.showModal();
+}
+
+async function resumeAfterAmountLimit() {
+    await retryPayment();
+    await nextTick();
+    paymentList.value?.querySelector<HTMLButtonElement>('.checkout-payment-option__select')?.focus();
+}
+
 async function retryPayment() {
     clearPolling();
     formMessageKey.value = '';
@@ -1645,9 +1907,12 @@ async function retryPayment() {
         });
         hydrateSession(response);
         const pageState = normalizeCode(response.pageState);
+        const hasRetryablePaymentMethod = supportedPaymentMethods.value.some((method) => (
+            method.canSubmit || method.componentState === 'REDIRECT_AVAILABLE'
+        ));
         if (isRetryablePageState(pageState)
             && response.checkout?.retryAllowed
-            && response.cardEncryption) {
+            && hasRetryablePaymentMethod) {
             session.value = { ...response, pageState: 'PAYABLE', paymentResult: undefined };
             paymentResult.value = null;
             runtimeState.value = 'checkout';
@@ -1666,21 +1931,37 @@ async function retryPayment() {
 }
 
 async function refreshSessionEncryption() {
-    if (!routeToken.value || !session.value || isDevToken(routeToken.value)) {
+    if (refreshingCardSetup.value || !routeToken.value || !session.value || isDevToken(routeToken.value)) {
         return;
     }
+    refreshingCardSetup.value = true;
     try {
         const response = await queryCheckoutSession({
             opaqueToken: routeToken.value,
             cover: routeCover.value,
             clientContext: buildClientContext(),
         });
-        session.value.cardEncryption = response.cardEncryption;
+        if (normalizeCode(response.pageState) === 'BLOCKED') {
+            hydrateSession(response);
+            blockCheckout('checkout.invalidLink');
+            return;
+        }
+        session.value = {
+            ...session.value,
+            merchant: response.merchant ?? session.value.merchant,
+            paymentOptions: response.paymentOptions,
+            paymentMethods: response.paymentMethods,
+            paymentCountryScopes: response.paymentCountryScopes,
+            cardEncryption: response.cardEncryption,
+        };
+        cardSetupFailed.value = !response.cardEncryption;
         if (response.paymentResult) {
             handlePaymentResult(response.paymentResult);
         }
     } catch {
-        // The current error remains visible; a later retry will query the session again.
+        cardSetupFailed.value = true;
+    } finally {
+        refreshingCardSetup.value = false;
     }
 }
 
@@ -1726,12 +2007,15 @@ function blockCheckout(messageKey: string) {
 
 /** 使用稳定失败原因码选择当前语言文案，禁止展示渠道或后端返回的原始消息。 */
 function localizedFailureReason(reasonCode?: string): string {
-    const key = FAILURE_REASON_I18N_KEYS[normalizeCode(reasonCode)] || 'status.failureReasons.UNKNOWN';
+    const key = normalizeCode(reasonCode) === 'F2000' ? 'status.failureReasons.SYSTEM_ERROR' : FAILURE_REASON_I18N_KEYS[normalizeCode(reasonCode)] || 'status.failureReasons.UNKNOWN';
     return t(key);
 }
 
-function validateForm(): boolean {
-    clearFieldErrors();
+function checkoutBillingInfo() {
+    return { ...billingForm, country: selectedCountryCode.value };
+}
+
+function validatePayerDetails() {
     if (!isValidEmail(billingForm.email)) {
         fieldErrors.email = validationError('email');
     }
@@ -1744,6 +2028,11 @@ function validateForm(): boolean {
     if (!selectedCountryCode.value) {
         fieldErrors.country = validationError('required');
     }
+}
+
+function validateForm(): boolean {
+    clearFieldErrors();
+    validatePayerDetails();
     if (!cardForm.cardholderName) {
         fieldErrors.cardholderName = validationError('required');
     }
@@ -1804,8 +2093,7 @@ async function ensureCardBrandSupported(): Promise<boolean> {
     }
     const cardBin = cardBinPrefix(cardNumber);
     if (resolvedCardBin.value === cardBin && resolvedCardSupported.value !== null) {
-        applyCardBrandValidation();
-        return resolvedCardSupported.value;
+        return applyCardBrandValidation();
     }
     const requestSequence = ++cardBinRequestSequence;
     try {
@@ -1813,7 +2101,7 @@ async function ensureCardBrandSupported(): Promise<boolean> {
             const cardBrand = resolveDevCardBrand(cardNumber);
             resolvedCardBin.value = cardBin;
             resolvedCardBrand.value = cardBrand;
-            resolvedCardSupported.value = selectedMethod.value.brands.includes(cardBrand);
+            resolvedCardSupported.value = cardBrand !== 'UNKNOWN' && selectedMethod.value.brands.includes(cardBrand);
         } else {
             const result = await resolveCheckoutCardBin({
                 opaqueToken: routeToken.value,
@@ -1824,16 +2112,13 @@ async function ensureCardBrandSupported(): Promise<boolean> {
                 return false;
             }
             resolvedCardBin.value = cardBin;
-            resolvedCardBrand.value = normalizeCode(result.cardBrand) || 'UNKNOWN';
-            resolvedCardSupported.value = result.recognized && result.supported;
+            const cardBrand = normalizeCode(result.cardBrand);
+            resolvedCardBrand.value = result.recognized && cardBrand ? cardBrand : 'UNKNOWN';
+            resolvedCardSupported.value = resolvedCardBrand.value !== 'UNKNOWN' && result.supported;
         }
-        applyCardBrandValidation();
-        return resolvedCardSupported.value === true;
+        return applyCardBrandValidation();
     } catch {
         if (requestSequence === cardBinRequestSequence) {
-            resolvedCardBin.value = cardBin;
-            resolvedCardBrand.value = '';
-            resolvedCardSupported.value = false;
             fieldErrors.cardNumber = validationError('cardBrandUnavailable');
         }
         return false;
@@ -1841,13 +2126,21 @@ async function ensureCardBrandSupported(): Promise<boolean> {
 }
 
 function applyCardBrandValidation() {
-    if (resolvedCardSupported.value === true) {
+    const brand = resolvedCardBrand.value;
+    if (resolvedCardSupported.value === true && (session.value?.paymentCountryScopes == null
+        || selectedMethod.value?.brands.includes(brand))) {
         delete fieldErrors.cardNumber;
-        return;
+        return true;
     }
+    if (brand === 'UNKNOWN') {
+        fieldErrors.cardNumber = validationError('cardBrandUnrecognized');
+        return false;
+    }
+    const logoKey = CARD_BRAND_LOGOS[brand];
     fieldErrors.cardNumber = validationError('cardBrandUnsupported', {
-        brand: resolvedCardBrand.value || t('checkout.validation.unknownCardBrand'),
+        brand: logoKey ? getPaymentLogo(logoKey).textFallback : brand,
     });
+    return false;
 }
 
 function resetCardBinResolution() {
@@ -1870,10 +2163,13 @@ function resolveDevCardBrand(value: string): string {
     const digits = digitsOnly(value);
     if (digits.startsWith('4')) return 'VISA';
     if (digits.startsWith('34') || digits.startsWith('37')) return 'AMEX';
-    if (digits.startsWith('35')) return 'JCB';
-    if (digits.startsWith('5') || digits.startsWith('22')) return 'MASTERCARD';
+    if (digits.startsWith('35') || digits.startsWith('1800') || digits.startsWith('2131')) return 'JCB';
+    if (digits.startsWith('1')) return 'UATP';
+    if (/^5[1-5]/.test(digits) || digits.startsWith('22')) return 'MASTERCARD';
+    const prefix = Number(digits.slice(0, 6));
+    if (/^(6011|65|64[4-9])/.test(digits) || (prefix >= 622126 && prefix <= 622925)) return 'DISCOVER';
     if (digits.startsWith('62')) return 'UNIONPAY';
-    if (digits.startsWith('6011') || digits.startsWith('65')) return 'DISCOVER';
+    if (/^(50|5[6-9]|6)/.test(digits)) return 'MAESTRO';
     return 'UNKNOWN';
 }
 
@@ -1926,79 +2222,6 @@ function isValidEmail(value: string): boolean {
 
 function digitsOnly(value: string): string {
     return value.replace(/\D/g, '');
-}
-
-/** 卡数据只以 Web Crypto 信封离开浏览器；AAD 与 payment 服务协议保持逐字节一致。 */
-async function encryptCardData(
-    metadata: HostedCheckoutCardEncryption | undefined,
-    checkoutSessionId: string,
-    currentAttemptRequestId: string,
-    cardData: {
-        cardNo: string;
-        expirationMonth: string;
-        expirationYear: string;
-        securityCode: string;
-        cardholderName: string;
-    },
-): Promise<HostedCheckoutCardDataEnvelope> {
-    if (!metadata
-        || metadata.algorithm !== 'RSA-OAEP-256+A256GCM'
-        || !metadata.keyId
-        || !metadata.publicKey
-        || !metadata.nonce
-        || !window.crypto?.subtle) {
-        throw new Error('Checkout card encryption is unavailable');
-    }
-    const publicKeyBytes = decodeBase64(metadata.publicKey);
-    const publicKey = await window.crypto.subtle.importKey(
-        'spki',
-        publicKeyBytes.buffer as ArrayBuffer,
-        { name: 'RSA-OAEP', hash: 'SHA-256' },
-        false,
-        ['encrypt'],
-    );
-    const contentKey = await window.crypto.subtle.generateKey(
-        { name: 'AES-GCM', length: 256 },
-        true,
-        ['encrypt'],
-    );
-    const rawContentKey = await window.crypto.subtle.exportKey('raw', contentKey);
-    const encryptedKey = await window.crypto.subtle.encrypt(
-        { name: 'RSA-OAEP' },
-        publicKey,
-        rawContentKey,
-    );
-    const iv = window.crypto.getRandomValues(new Uint8Array(12));
-    const aad = new TextEncoder().encode(
-        `checkout-card-v1|${checkoutSessionId}|${currentAttemptRequestId}|${metadata.nonce}`,
-    );
-    const plaintext = new TextEncoder().encode(JSON.stringify(cardData));
-    const ciphertext = await window.crypto.subtle.encrypt(
-        { name: 'AES-GCM', iv, additionalData: aad, tagLength: 128 },
-        contentKey,
-        plaintext,
-    );
-    return {
-        algorithm: metadata.algorithm,
-        keyId: metadata.keyId,
-        encryptedKey: encodeBase64Url(new Uint8Array(encryptedKey)),
-        iv: encodeBase64Url(iv),
-        ciphertext: encodeBase64Url(new Uint8Array(ciphertext)),
-        nonce: metadata.nonce,
-    };
-}
-
-function decodeBase64(value: string): Uint8Array {
-    const binary = window.atob(value.replace(/\s/g, ''));
-    return Uint8Array.from(binary, (character) => character.charCodeAt(0));
-}
-
-function encodeBase64Url(value: Uint8Array): string {
-    let binary = '';
-    value.forEach((byte) => {
-        binary += String.fromCharCode(byte);
-    });
-    return window.btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
 }
 
 function buildClientContext(): HostedCheckoutClientContext {
@@ -2056,21 +2279,54 @@ function isRoutableCheckoutToken(token: string): boolean {
 }
 
 function toPaymentOption(method: HostedCheckoutPaymentMethod): PaymentOption {
+    const code = normalizeCode(method.paymentMethod);
     const brands = (method.brands || []).map(normalizeCode).filter(Boolean);
-    const logoKeys = uniqueLogos(brands
+    const cardLogos = uniqueLogos(brands
         .map((brand) => CARD_BRAND_LOGOS[normalizeCode(brand)])
         .filter((logo): logo is PaymentLogoKey => Boolean(logo)));
-    const channelCode = normalizeCode(method.channelCode || 'MPGS');
+    const isCard = code === 'BANK_CARD';
+    const componentState = resolvePaymentComponentState(method, isCard);
+    const names: Record<string, string> = {
+        APPLE_PAY: 'Apple Pay', GOOGLE_PAY: 'Google Pay', PAYPAL: 'PayPal', CASH_APP_PAY: 'Cash App Pay',
+        BTC_ON_CHAIN: 'Bitcoin (BTC)', PYUSD: 'PayPal USD (PYUSD)', BANK_TRANSFER: t('checkout.bankTransfer'),
+    };
     return {
-        id: `${normalizeCode(method.paymentMethod)}-${channelCode}`,
-        paymentMethod: normalizeCode(method.paymentMethod),
-        channelCode,
-        label: t('checkout.bankCardLabel'),
+        id: code,
+        paymentMethod: code,
+        channelCode: method.channelCode,
+        label: isCard ? t('checkout.bankCardLabel') : names[code] || code.replaceAll('_', ' '),
         description: brands.join(' / '),
         brands,
-        logoKeys,
+        logoKeys: isCard ? cardLogos : resolvePaymentLogoKeys(code),
         threeDsMode: method.threeDsMode,
+        canSubmit: componentState === 'READY',
+        componentState,
     };
+}
+
+
+function resolvePaymentComponentState(method: HostedCheckoutPaymentMethod, isCard: boolean): PaymentComponentState {
+    if (!isCard && method.executionStatus === 'REDIRECT_AVAILABLE') return 'REDIRECT_AVAILABLE';
+    if (!isCard) return 'NOT_INTEGRATED';
+    if (method.serverSubmitAllowed !== true
+        || (method.executionStatus != null && method.executionStatus !== 'READY')) return 'BACKEND_UNAVAILABLE';
+    if (isDevToken(routeToken.value)) return 'READY';
+    if (!cardEncryptionSupported()) return 'UNSUPPORTED_ENVIRONMENT';
+    if (refreshingCardSetup.value) return 'LOADING';
+    if (cardSetupFailed.value || (session.value?.paymentOptions != null && !session.value.cardEncryption)) {
+        return 'LOAD_FAILED';
+    }
+    return 'READY';
+}
+
+function paymentMethodStatusKey(state: PaymentComponentState): string {
+    switch (state) {
+        case 'BACKEND_UNAVAILABLE': return 'checkout.paymentExecutionUnavailable';
+        case 'UNSUPPORTED_ENVIRONMENT': return 'checkout.cardBrowserUnsupported';
+        case 'LOADING': return 'checkout.loadingCardSetup';
+        case 'LOAD_FAILED': return 'checkout.cardSetupFailed';
+        default: return 'checkout.paymentMethodUnavailable';
+    }
 }
 
 function uniqueLogos(logos: PaymentLogoKey[]): PaymentLogoKey[] {
@@ -2139,7 +2395,7 @@ function readablePageState(value?: string): string {
     return t(`pageState.${state}`, state);
 }
 
-/** 刷新当前结果后，仅使用页面已允许展示的脱敏字段生成交易回执。 */
+/** 刷新结果后，以当前结果页的可见内容生成回执。 */
 async function downloadCurrentReceipt() {
     if (receiptDownloading.value || statusViewState.value === 'blocked') {
         return;
@@ -2148,69 +2404,21 @@ async function downloadCurrentReceipt() {
     receiptError.value = '';
     try {
         await refreshPaymentStatus();
-        const refreshedViewState = String(statusViewState.value);
-        if (refreshedViewState === 'blocked') {
-            throw new Error('Blocked checkout does not provide a receipt');
+        await nextTick();
+        if (!receiptPage.value) {
+            throw new Error('Checkout result is unavailable');
         }
-
-        const receiptStatus = refreshedViewState as ReceiptStatus;
-        const result = paymentResult.value?.result;
-        const paymentDetails = [
-            result?.paymentMethod || selectedMethodLabel.value || t('checkout.bankCardLabel'),
-            result?.cardBrand,
-            result?.cardNumberMasked,
-        ]
-            .filter(Boolean)
-            .join(' / ');
-        const rows: ReceiptRow[] = [
-            { label: t('status.receiptMerchant'), value: merchantName.value || '-' },
-            {
-                label: t('status.merchantOrder'),
-                value: result?.merchantOrderNo || order.value?.orderNo || '-',
-            },
-            { label: t('status.paymentMethod'), value: paymentDetails || '-' },
-            {
-                label: t('status.paymentId'),
-                value: result?.transactionId || paymentResult.value?.checkoutAttemptId || '-',
-            },
-        ];
-        if (result?.transactionDateTime) {
-            rows.push({
-                label: t('status.time'),
-                value: formatDateTime(result.transactionDateTime),
-            });
-        }
-        if (receiptStatus === 'success') {
-            rows.push({ label: t('status.authorizationCode'), value: result?.authCode || '-' });
-        } else if (receiptStatus === 'failed') {
-            rows.push({ label: t('status.failureReason'), value: failureReasonText.value });
-        } else {
-            rows.push({
-                label: t('status.receiptCheckoutSession'),
-                value: session.value?.checkoutSessionId || '-',
-            });
-        }
-
-        const orderReference = result?.merchantOrderNo || order.value?.orderNo || 'transaction';
-        const safeOrderReference = orderReference.replace(/[^A-Za-z0-9_-]/g, '-').slice(0, 48);
-        const generatedAt = formatDateTime(new Date().toISOString());
-        await downloadReceiptPdf({
-            locale: language.value,
-            status: receiptStatus,
-            brandName: checkoutBrand.name,
-            brandSubtitle: checkoutBrand.subtitleEn,
-            logoUrl: checkoutBrand.logos.horizontal,
+        const orderReference = paymentResult.value?.result?.merchantOrderNo || order.value?.orderNo || 'transaction';
+        await downloadReceiptPdf(receiptPage.value, {
             title: t('status.receiptTitle'),
-            statusLabel: localizedStatusConfig.value.title,
-            amountLabel: t('status.amount'),
-            amount: formattedResultAmount.value,
-            rows,
+            brandName: checkoutBrand.name,
+            orderReference: orderReference.replace(/[^A-Za-z0-9_-]/g, '-').slice(0, 48),
             noticeTitle: t('status.receiptNoticeTitle'),
-            notice: t(`status.receiptNotice${receiptStatus[0].toUpperCase()}${receiptStatus.slice(1)}`),
-            generatedAtLabel: t('status.receiptGeneratedAt'),
-            generatedAt,
-            footer: t('status.receiptFooter'),
-            fileName: `Vexra-Receipt-${safeOrderReference}-${receiptStatus}.pdf`,
+            notices: {
+                success: t('status.receiptNoticeSuccess'),
+                failed: t('status.receiptNoticeFailed'),
+                processing: t('status.receiptNoticeProcessing'),
+            },
         });
     } catch {
         receiptError.value = t('status.receiptDownloadFailed');
@@ -2295,7 +2503,6 @@ function mockSession(token = 'dev-token'): HostedCheckoutSession {
         pageState: 'PAYABLE',
         merchant: {
             displayName: 'Vexra Lifestyle Flagship',
-            logoUrl: checkoutBrand.logos.icon,
         },
         order: {
             orderNo: token === 'dev-unpaid' ? 'DEVUNPAID202607270001' : 'DEV202607270001',
@@ -2342,7 +2549,7 @@ function mockProcessingResult(): HostedCheckoutPaymentResult {
             amount: order.value?.amount || '49.97',
             currency: order.value?.currency || 'USD',
             merchantOrderNo: order.value?.orderNo || 'DEV202607270001',
-            paymentMethod: selectedMethod.value?.label || 'Bank Card',
+            paymentMethod: selectedMethod.value?.label || t('checkout.bankCardLabel'),
             cardBrand: 'VISA',
             cardNumberMasked: '**** 1111',
             transactionId: 'TXDEVPROCESSING202607270001',
@@ -2364,7 +2571,7 @@ function mockPendingResult(): HostedCheckoutPaymentResult {
             amount: order.value?.amount || '49.97',
             currency: order.value?.currency || 'USD',
             merchantOrderNo: order.value?.orderNo || 'DEV202607270001',
-            paymentMethod: selectedMethod.value?.label || 'Bank Card',
+            paymentMethod: selectedMethod.value?.label || t('checkout.bankCardLabel'),
             cardBrand: 'VISA',
             cardNumberMasked: '**** 1111',
             transactionId: 'TXDEVPENDING202607270001',
@@ -2390,7 +2597,7 @@ function mockSuccessResult(): HostedCheckoutPaymentResult {
             amount: order.value?.amount || '49.97',
             currency: order.value?.currency || 'USD',
             merchantOrderNo,
-            paymentMethod: selectedMethod.value?.label || 'Bank Card',
+            paymentMethod: selectedMethod.value?.label || t('checkout.bankCardLabel'),
             cardBrand: 'VISA',
             cardNumberMasked: cardNumber ? `**** ${cardNumber.slice(-4)}` : '**** 1111',
             transactionId,
@@ -2425,7 +2632,7 @@ function mockFailedResult(): HostedCheckoutPaymentResult {
             amount: order.value?.amount || '49.97',
             currency: order.value?.currency || 'USD',
             merchantOrderNo: order.value?.orderNo || 'DEV202607270001',
-            paymentMethod: selectedMethod.value?.label || 'Bank Card',
+            paymentMethod: selectedMethod.value?.label || t('checkout.bankCardLabel'),
             cardBrand: 'VISA',
             cardNumberMasked: '**** 1111',
             transactionId: 'TXDEVFAILED202607270001',
@@ -2447,6 +2654,7 @@ function isDevToken(token: string): boolean {
 applyLocale(resolveInitialLocale(), false);
 
 onMounted(async () => {
+    document.addEventListener('pointerdown', closeCountryOutside);
     window.addEventListener('message', handleThreeDsReturnMessage);
     await initializeCheckout();
     if (runtimeState.value === 'checkout') {
@@ -2455,6 +2663,7 @@ onMounted(async () => {
 });
 
 onBeforeUnmount(() => {
+    document.removeEventListener('pointerdown', closeCountryOutside);
     window.removeEventListener('message', handleThreeDsReturnMessage);
     clearPolling();
     clearThreeDsContinuation();

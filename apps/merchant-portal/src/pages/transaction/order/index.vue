@@ -8,7 +8,7 @@
         size="small"
         class="search-form transaction-search-form"
       >
-        <div class="transaction-search-form__fields">
+        <div class="search-form__fields">
           <el-form-item :label="t('transaction.order.merchantOrderNo')">
             <el-input
               v-model.trim="query.merchantOrderNo"
@@ -123,7 +123,7 @@
               default-preset="today"
             />
           </el-form-item>
-          <el-form-item class="merchant-search-actions transaction-search-actions">
+          <el-form-item class="merchant-search-actions">
             <el-button type="primary" :icon="Search" @click="applyQuery">{{
               t('common.search')
             }}</el-button>
@@ -134,7 +134,15 @@
     </section>
 
     <section class="transaction-result-strip">
-      <div class="transaction-result-strip__summary">
+      <div v-if="summaryLoading || summaryFailed" class="transaction-result-strip__summary" role="status">
+        <div class="transaction-result-row__content transaction-result-strip__status">
+          <span>{{ t(summaryLoading ? 'transaction.order.summaryLoading' : 'transaction.order.summaryFailed') }}</span>
+          <el-button v-if="summaryFailed" link type="primary" @click="loadSummary">
+            {{ t('transaction.order.retrySummary') }}
+          </el-button>
+        </div>
+      </div>
+      <div v-else-if="summary" class="transaction-result-strip__summary">
         <article
           v-for="item in resultRows"
           :key="item.key"
@@ -327,11 +335,11 @@
         <el-table-column
           :label="t('transaction.order.cardBin')"
           prop="cardBin"
-          min-width="108"
+          min-width="132"
           align="center"
         >
           <template #default="{ row }">
-            <span class="transaction-card-bin">{{ row.cardBin || '-' }}</span>
+            <span class="transaction-card-bin">{{ formatTransactionCardDisplay(row.cardNumberMasked, row.cardBin) }}</span>
           </template>
         </el-table-column>
         <el-table-column
@@ -394,6 +402,7 @@
             <TableRowActions
               :actions="transactionRowActions(row)"
               :more-label="t('common.more')"
+              :max-direct-actions="canDetail ? 1 : 0"
               @select="handleTransactionRowAction($event, row)"
             />
           </template>
@@ -407,8 +416,6 @@
           :page-sizes="[10, 20, 50, 100]"
           layout="total, sizes, prev, pager, next, jumper"
           background
-          @size-change="loadData"
-          @current-change="loadData"
         />
       </div>
     </section>
@@ -539,12 +546,8 @@
                 </dd>
               </div>
               <div>
-                <dt>{{ t('transaction.order.cardNumber') }}</dt>
-                <dd class="transaction-detail-code">{{ detailSummaryRecord?.cardNumberMasked || '-' }}</dd>
-              </div>
-              <div>
                 <dt>{{ t('transaction.order.cardBin') }}</dt>
-                <dd class="transaction-detail-code">{{ detailSummaryRecord?.cardBin || '-' }}</dd>
+                <dd class="transaction-detail-code">{{ formatTransactionCardDisplay(detailSummaryRecord?.cardNumberMasked, detailSummaryRecord?.cardBin) }}</dd>
               </div>
               <div>
                 <dt>{{ t('transaction.order.authCode') }}</dt>
@@ -564,7 +567,7 @@
                   >
                 </dd>
               </div>
-              <div class="transaction-detail-grid__wide">
+              <div>
                 <dt>{{ t('transaction.order.response') }}</dt>
                 <dd>
                   {{
@@ -575,12 +578,6 @@
                   }}
                 </dd>
               </div>
-            </dl>
-          </section>
-
-          <section class="transaction-detail-section">
-            <h3 class="transaction-drawer-title">{{ t('transaction.order.processingStatus') }}</h3>
-            <dl class="transaction-detail-statuses">
               <div>
                 <dt>{{ t('transaction.order.settlementStatus') }}</dt>
                 <dd>
@@ -654,45 +651,28 @@
       :close-on-press-escape="!refundSaving"
       :show-close="!refundSaving"
       :title="t('transaction.order.refundTitle')"
-      width="min(620px, 92vw)"
+      width="min(760px, calc(100vw - 32px))"
       class="transaction-action-dialog"
       destroy-on-close
     >
-      <el-alert
-        class="transaction-action-alert"
-        type="info"
-        show-icon
-        :closable="false"
-        :title="t('refundForm.tip')"
-      />
+      <el-alert class="transaction-action-intro" type="info" show-icon :closable="false" :title="t('refundForm.tip')" />
       <section v-if="activeActionRow" class="transaction-action-section">
-        <h3>{{ t('transaction.order.originalInfo') }}</h3>
-        <dl class="transaction-action-detail-grid">
-          <div>
-            <dt>{{ t('transaction.order.merchantOrderNo') }}</dt>
-            <dd>{{ activeActionRow.merchantOrderNo || '-' }}</dd>
-          </div>
-          <div>
-            <dt>{{ t('transaction.order.transactionId') }}</dt>
-            <dd>{{ activeActionRow.transactionId || '-' }}</dd>
-          </div>
-          <div>
-            <dt>{{ t('transaction.order.status') }}</dt>
-            <dd>
-              <TransactionStatusDisplay
-                :value="activeActionRow.transactionStatus"
-                :label="tagText(transactionStatusOptions, activeActionRow.transactionStatus)"
-                align="start"
-              />
-            </dd>
-          </div>
-          <div>
-            <dt>{{ t('transaction.order.transactionAmount') }}</dt>
-            <dd class="transaction-action-money">
-              <CurrencyAmountDisplay :amount="fullLabelAmount(activeActionRow)" :currency="labelCurrency(activeActionRow)" :exponent="activeActionRow.currencyExponent" :locale="String(locale)" emphasized />
-            </dd>
-          </div>
-        </dl>
+        <h3>{{ t('refundForm.sourceInfo') }}</h3>
+        <TransactionActionSourceSummary
+          :type="activeActionRow.transactionType"
+          :type-label="tagText(transactionTypeOptions, activeActionRow.transactionType)"
+          :status="activeActionRow.transactionStatus"
+          :status-label="tagText(transactionStatusOptions, activeActionRow.transactionStatus)"
+          :amount="fullLabelAmount(activeActionRow)"
+          :currency="labelCurrency(activeActionRow)"
+          :exponent="activeActionRow.currencyExponent"
+          :locale="String(locale)"
+          :amount-label="t('refundForm.sourceAmount')" :hint="t('refundForm.sourceHint')" :t="t"
+        >
+          <template #merchant-order><button type="button" class="transaction-action-source-copy" :aria-label="t('refundForm.copyReference', { label: t('refundForm.merchantOrderNo') })" :disabled="!activeActionRow.merchantOrderNo" @click="copyOrderNo(activeActionRow.merchantOrderNo)"><span>{{ activeActionRow.merchantOrderNo || '-' }}</span><el-icon><CopyDocument /></el-icon></button></template>
+          <template #transaction-id><button type="button" class="transaction-action-source-copy" :aria-label="t('refundForm.copyReference', { label: t('refundForm.transactionId') })" :disabled="!activeActionRow.transactionId" @click="copyOrderNo(activeActionRow.transactionId)"><span>{{ activeActionRow.transactionId || '-' }}</span><el-icon><CopyDocument /></el-icon></button></template>
+          <template #transaction-time><BaseDateTime :value="activeActionRow.transactionDateTime" source-time-zone="Asia/Shanghai" :display-time-zone="query.queryTimeZone" /></template>
+        </TransactionActionSourceSummary>
       </section>
       <section v-if="activeActionRow" class="transaction-action-section">
         <h3>{{ t('transaction.order.refundInfo') }}</h3>
@@ -731,12 +711,12 @@
     <el-dialog
       v-model="captureVisible"
       :title="captureDialogTitle"
-      width="min(600px, 92vw)"
+      width="min(760px, calc(100vw - 32px))"
       class="transaction-action-dialog"
       destroy-on-close
     >
       <el-alert
-        class="transaction-action-alert"
+        class="transaction-action-intro"
         type="info"
         show-icon
         :closable="false"
@@ -744,81 +724,30 @@
       />
       <section v-if="activeActionRow" class="transaction-action-section">
         <h3>{{ t('transaction.order.originalInfo') }}</h3>
-        <dl class="transaction-action-detail-grid">
-          <div>
-            <dt>{{ t('transaction.order.merchantOrderNo') }}</dt>
-            <dd>{{ activeActionRow.merchantOrderNo || '-' }}</dd>
-          </div>
-          <div>
-            <dt>{{ t('transaction.order.transactionId') }}</dt>
-            <dd>{{ activeActionRow.transactionId || '-' }}</dd>
-          </div>
-          <div>
-            <dt>{{ t('transaction.order.status') }}</dt>
-            <dd>
-              <TransactionStatusDisplay
-                :value="activeActionRow.transactionStatus"
-                :label="tagText(transactionStatusOptions, activeActionRow.transactionStatus)"
-                align="start"
-              />
-            </dd>
-          </div>
-          <div>
-            <dt>{{ t('transaction.order.authorizedAmount') }}</dt>
-            <dd class="transaction-action-money">
-              <CurrencyAmountDisplay :amount="fullLabelAmount(activeActionRow)" :currency="labelCurrency(activeActionRow)" :exponent="activeActionRow.currencyExponent" :locale="String(locale)" emphasized />
-            </dd>
-          </div>
-        </dl>
+        <TransactionActionSourceSummary
+          :type="activeActionRow.transactionType"
+          :type-label="tagText(transactionTypeOptions, activeActionRow.transactionType)"
+          :status="activeActionRow.transactionStatus"
+          :status-label="tagText(transactionStatusOptions, activeActionRow.transactionStatus)"
+          :amount="fullLabelAmount(activeActionRow)"
+          :amount-label="t('transaction.order.authorizedAmount')"
+          :currency="labelCurrency(activeActionRow)"
+          :exponent="activeActionRow.currencyExponent"
+          :locale="String(locale)"
+          :t="t"
+        >
+          <template #merchant-order>{{ activeActionRow.merchantOrderNo || '-' }}</template>
+          <template #transaction-id>{{ activeActionRow.transactionId || '-' }}</template>
+          <template #transaction-time><BaseDateTime :value="activeActionRow.transactionDateTime" source-time-zone="Asia/Shanghai" :display-time-zone="query.queryTimeZone" /></template>
+        </TransactionActionSourceSummary>
       </section>
       <section v-if="activeActionRow" class="transaction-action-section">
         <h3>{{ captureDialogInfo }}</h3>
         <div class="transaction-action-amount-card">
-          <span>{{ t('transaction.order.availableCapture') }}</span>
+          <span class="transaction-action-amount-card__label">{{ t('transaction.order.availableCapture') }}</span>
           <CurrencyAmountDisplay :amount="captureAmount" :currency="labelCurrency(activeActionRow)" :exponent="activeActionRow.currencyExponent" :locale="String(locale)" size="md" emphasized />
-          <em>{{ captureFullAmountText }}</em>
         </div>
-        <el-form :model="captureForm" label-position="top" class="transaction-action-form">
-          <el-form-item :label="captureAmountText">
-            <el-input :model-value="amountInputText(activeActionRow, captureAmount)" disabled>
-              <template #append>{{ labelCurrency(activeActionRow) || '-' }}</template>
-            </el-input>
-          </el-form-item>
-          <el-form-item :label="t('transaction.order.captureReason')">
-            <el-select
-              v-model="captureForm.reason"
-              :placeholder="t('common.pleaseSelect')"
-              filterable
-            >
-              <el-option
-                v-for="item in captureReasonOptions"
-                :key="item.value"
-                :label="item.label"
-                :value="item.value"
-              />
-            </el-select>
-          </el-form-item>
-          <el-form-item
-            :label="t('transaction.order.description')"
-            class="transaction-action-form__reason"
-          >
-            <el-input
-              v-model.trim="captureForm.description"
-              type="textarea"
-              maxlength="200"
-              show-word-limit
-              :autosize="{ minRows: 3, maxRows: 4 }"
-              :placeholder="t('transaction.order.descriptionPlaceholder')"
-            />
-          </el-form-item>
-        </el-form>
-        <el-alert
-          class="transaction-action-bottom-alert"
-          type="info"
-          show-icon
-          :closable="false"
-          :title="captureSuccessHint"
-        />
+        <ConsoleActionFields ref="captureFieldsRef" :model="captureForm" scope="capture" :maximum="captureAmount" :currency="labelCurrency(activeActionRow)" :exponent="activeActionRow.currencyExponent" :submitting="actionSaving" :t="t" @update:model="Object.assign(captureForm, $event)" />
       </section>
       <template #footer>
         <div class="dialog-footer">
@@ -835,12 +764,12 @@
     <el-dialog
       v-model="voidVisible"
       :title="t('transaction.order.voidTitle')"
-      width="min(600px, 92vw)"
+      width="min(760px, calc(100vw - 32px))"
       class="transaction-action-dialog"
       destroy-on-close
     >
       <el-alert
-        class="transaction-action-alert"
+        class="transaction-action-intro"
         type="info"
         show-icon
         :closable="false"
@@ -848,70 +777,33 @@
       />
       <section v-if="activeActionRow" class="transaction-action-section">
         <h3>{{ t('transaction.order.originalInfo') }}</h3>
-        <dl class="transaction-action-detail-grid">
-          <div>
-            <dt>{{ t('transaction.order.merchantOrderNo') }}</dt>
-            <dd>{{ activeActionRow.merchantOrderNo || '-' }}</dd>
-          </div>
-          <div>
-            <dt>{{ t('transaction.order.transactionId') }}</dt>
-            <dd>{{ activeActionRow.transactionId || '-' }}</dd>
-          </div>
-          <div>
-            <dt>{{ t('transaction.order.status') }}</dt>
-            <dd>
-              <TransactionStatusDisplay
-                :value="activeActionRow.transactionStatus"
-                :label="tagText(transactionStatusOptions, activeActionRow.transactionStatus)"
-                align="start"
-              />
-            </dd>
-          </div>
-          <div>
-            <dt>{{ t('transaction.order.authorizedAmount') }}</dt>
-            <dd class="transaction-action-money">
-              <CurrencyAmountDisplay :amount="fullLabelAmount(activeActionRow)" :currency="labelCurrency(activeActionRow)" :exponent="activeActionRow.currencyExponent" :locale="String(locale)" emphasized />
-            </dd>
-          </div>
-        </dl>
+        <TransactionActionSourceSummary
+          :type="activeActionRow.transactionType"
+          :type-label="tagText(transactionTypeOptions, activeActionRow.transactionType)"
+          :status="activeActionRow.transactionStatus"
+          :status-label="tagText(transactionStatusOptions, activeActionRow.transactionStatus)"
+          :amount="fullLabelAmount(activeActionRow)"
+          :amount-label="t('transaction.order.authorizedAmount')"
+          :currency="labelCurrency(activeActionRow)"
+          :exponent="activeActionRow.currencyExponent"
+          :locale="String(locale)"
+          :t="t"
+        >
+          <template #merchant-order>{{ activeActionRow.merchantOrderNo || '-' }}</template>
+          <template #transaction-id>{{ activeActionRow.transactionId || '-' }}</template>
+          <template #transaction-time><BaseDateTime :value="activeActionRow.transactionDateTime" source-time-zone="Asia/Shanghai" :display-time-zone="query.queryTimeZone" /></template>
+        </TransactionActionSourceSummary>
       </section>
       <section v-if="activeActionRow" class="transaction-action-section">
         <h3>{{ t('transaction.order.voidInfo') }}</h3>
         <div class="transaction-action-amount-card transaction-action-amount-card--warning">
-          <span>{{ t('transaction.order.voidAmount') }}</span>
-          <CurrencyAmountDisplay :amount="voidAmount" :currency="labelCurrency(activeActionRow)" :exponent="activeActionRow.currencyExponent" :locale="String(locale)" size="md" emphasized />
-          <em>{{ t('transaction.order.fullVoidOnly') }}</em>
+          <div class="transaction-action-amount-card__label">
+            <span>{{ t('transaction.order.voidAmount') }}</span>
+            <small>{{ t('transaction.order.fullVoidOnly') }}</small>
+          </div>
+          <CurrencyAmountDisplay :amount="fullLabelAmount(activeActionRow)" :currency="labelCurrency(activeActionRow)" :exponent="activeActionRow.currencyExponent" :locale="String(locale)" size="md" emphasized />
         </div>
-        <el-form :model="voidForm" label-position="top" class="transaction-action-form">
-          <el-form-item :label="t('transaction.order.voidAmount')">
-            <el-input :model-value="amountInputText(activeActionRow, voidAmount)" disabled>
-              <template #append>{{ labelCurrency(activeActionRow) || '-' }}</template>
-            </el-input>
-          </el-form-item>
-          <el-form-item :label="t('transaction.order.voidReason')">
-            <el-select v-model="voidForm.reason" :placeholder="t('common.pleaseSelect')" filterable>
-              <el-option
-                v-for="item in voidReasonOptions"
-                :key="item.value"
-                :label="item.label"
-                :value="item.value"
-              />
-            </el-select>
-          </el-form-item>
-          <el-form-item
-            :label="t('transaction.order.description')"
-            class="transaction-action-form__reason"
-          >
-            <el-input
-              v-model.trim="voidForm.description"
-              type="textarea"
-              maxlength="200"
-              show-word-limit
-              :autosize="{ minRows: 3, maxRows: 4 }"
-              :placeholder="t('transaction.order.descriptionPlaceholder')"
-            />
-          </el-form-item>
-        </el-form>
+        <ConsoleActionFields ref="voidFieldsRef" :model="voidForm" scope="void" :maximum="captureAmount" :currency="labelCurrency(activeActionRow)" :exponent="activeActionRow.currencyExponent" :submitting="actionSaving" :t="t" @update:model="Object.assign(voidForm, $event)" />
         <el-alert
           class="transaction-action-bottom-alert"
           type="info"
@@ -937,6 +829,7 @@
   import { ElMessage } from 'element-plus';
   import {
     CircleClose,
+    CopyDocument,
     Download,
     Promotion,
     RefreshLeft,
@@ -947,7 +840,8 @@
   import { useRoute } from 'vue-router';
   import { TransactionStageStatusDisplay, TransactionStageStatusSelect,
     CurrencyAmountDisplay,
-    RefundFields,
+    formatTransactionCardDisplay,
+    RefundFields, TransactionActionSourceSummary, ConsoleActionFields, refundProgressKey, useTransactionRefresh, useTransactionListQuery,
     type RefundContext,
     getPaymentLogos,
     PaymentLogoGroup,
@@ -1011,7 +905,6 @@
   const { t, locale } = useI18n();
   const route = useRoute();
   const auth = useAuthStore();
-  const loading = ref(false);
   const exporting = ref(false);
   const detailLoading = ref(false);
   const detailVisible = ref(false);
@@ -1024,10 +917,17 @@
   const refundSaving = ref(false);
   const actionSaving = ref(false);
   const showSearch = ref(true);
-  const rows = ref<TransactionOperation[]>([]);
-  const total = ref(0);
   const page = ref(1);
   const pageSize = ref(10);
+  const { rows, total, loading, summary, summaryLoading, summaryFailed, search, loadSummary } =
+    useTransactionListQuery({
+      page,
+      pageSize,
+      fetchPage: transactionApi.pageOperations,
+      fetchSummary: transactionApi.summarizeOperations,
+      onPageError: (error) =>
+        ElMessage.error(userFacingErrorMessage(error, t('transaction.order.loadFailed'))),
+    });
   const detail = ref<TransactionDetail>();
   const detailOperation = ref<TransactionOperation | null>(null);
   const focusedDetailOperation = computed<TransactionOperation | null>(() => {
@@ -1041,7 +941,6 @@
   const detailSummaryRecord = computed<TransactionOrder | TransactionOperation | null>(() =>
     focusedDetailOperation.value || detail.value?.order || null,
   );
-  const summary = ref<Awaited<ReturnType<typeof transactionApi.searchOperations>>['summary']>();
   const activeActionRow = ref<TransactionOperation | null>(null);
   const refundForm = reactive({
     amount: null as string | null | undefined,
@@ -1050,7 +949,9 @@
     reason: '',
     description: '',
   });
-  const captureForm = reactive({ reason: '', description: '' });
+  const captureForm = reactive({ amount: null as string | null, mode: 'PARTIAL', reason: '', description: '' });
+  const captureFieldsRef = ref<InstanceType<typeof ConsoleActionFields>>();
+  const voidFieldsRef = ref<InstanceType<typeof ConsoleActionFields>>();
   const voidForm = reactive({ reason: '', description: '' });
   const initialQueryTimeZone = merchantDefaultTimeZone();
   const query = reactive<MerchantTransactionOrderQuery>({ queryTimeZone: initialQueryTimeZone });
@@ -1099,8 +1000,7 @@
         key: 'refund',
         label: t('transaction.order.refund'),
         icon: RefreshLeft,
-        visible: canRefund.value,
-        disabled: !refundEnabled,
+        visible: canRefund.value && refundEnabled,
         disabledReason: refundEnabled
           ? t('transaction.order.refundEnabledTip')
           : t('transaction.order.refundDisabled'),
@@ -1109,16 +1009,14 @@
         key: 'capture',
         label: captureActionText(row),
         icon: Promotion,
-        visible: canCapture.value,
-        disabled: !captureEnabled,
-        disabledReason: captureActionTip(row, captureEnabled),
+        visible: canCapture.value && captureEnabled,
+
       },
       {
         key: 'void',
         label: t('transaction.order.void'),
         icon: CircleClose,
-        visible: canVoid.value,
-        disabled: !voidEnabled,
+        visible: canVoid.value && voidEnabled,
         disabledReason: voidEnabled
           ? t('transaction.order.voidEnabledTip')
           : t('transaction.order.voidDisabled'),
@@ -1134,7 +1032,7 @@
   }
 
   const resultRows = computed(() => {
-    const totalCount = Number(summary.value?.totalCount || total.value || 0);
+    const totalCount = Number(summary.value?.totalCount ?? 0);
     const successCount = Number(summary.value?.successCount || 0);
     const failedCount = Number(summary.value?.failedCount || 0);
     return [
@@ -1208,30 +1106,12 @@
   const captureDialogTitle = computed(() =>
     t(`transaction.order.${isPreAuthCompletion.value ? 'preAuthCompletionTitle' : 'captureTitle'}`),
   );
-  const captureDialogTip = computed(() =>
-    t(`transaction.order.${isPreAuthCompletion.value ? 'preAuthCompletionTip' : 'captureTip'}`),
-  );
+  const captureDialogTip = computed(() => t(`transactionAction.${isPreAuthCompletion.value ? 'completionHint' : 'captureHint'}`));
   const captureDialogInfo = computed(() =>
     t(`transaction.order.${isPreAuthCompletion.value ? 'preAuthCompletionInfo' : 'captureInfo'}`),
   );
-  const captureAmountText = computed(() =>
-    t(
-      `transaction.order.${isPreAuthCompletion.value ? 'preAuthCompletionAmount' : 'captureAmount'}`,
-    ),
-  );
-  const captureFullAmountText = computed(() =>
-    t(
-      `transaction.order.${isPreAuthCompletion.value ? 'fullPreAuthCompletionOnly' : 'fullCaptureOnly'}`,
-    ),
-  );
-  const captureSuccessHint = computed(() =>
-    t(
-      `transaction.order.${isPreAuthCompletion.value ? 'preAuthCompletionSuccessHint' : 'captureSuccessHint'}`,
-    ),
-  );
-  const voidAmount = computed(() =>
-    labelAmountFor(activeActionRow.value, activeActionRow.value?.labelAmount),
-  );
+
+
   interface PaymentQueryOption {
     value: string;
     label: string;
@@ -1279,8 +1159,6 @@
   const selectedPaymentQueryOption = computed(() =>
     paymentQueryOptions.value.find((item) => item.value === paymentQueryValue.value),
   );
-  const captureReasonOptions = computed(() => transactionActionReasonOptions('capture'));
-  const voidReasonOptions = computed(() => transactionActionReasonOptions('void'));
 
   onMounted(async () => {
     const linkedTransactionId =
@@ -1313,6 +1191,15 @@
       if (linkedRow) await openDetail(linkedRow);
     }
   });
+
+  useTransactionRefresh(async () => {
+    await loadData();
+    const current = detailOperation.value;
+    if (detailVisible.value && current?.transactionId && current.transactionDateTime && current.rootTransactionDateTime) {
+        const latest = await transactionApi.detail(current.transactionId, current.transactionDateTime, current.rootTransactionDateTime);
+        if (detailVisible.value && detailOperation.value?.transactionId === current.transactionId) detail.value = latest;
+    }
+}, () => !loading.value && !summaryLoading.value && !captureVisible.value && !voidVisible.value && !refundVisible.value);
 
   watch(locale, () => void loadDictionaries());
 
@@ -1377,22 +1264,8 @@
     }
   }
 
-  async function loadData() {
-    loading.value = true;
-    try {
-      const payload = buildQueryPayload();
-      const operationSearch = await transactionApi.searchOperations(payload);
-      rows.value = operationSearch.page?.records || [];
-      total.value = operationSearch.page?.total || 0;
-      summary.value = operationSearch.summary;
-    } catch (error: unknown) {
-      rows.value = [];
-      total.value = 0;
-      summary.value = undefined;
-      ElMessage.error(userFacingErrorMessage(error, t('transaction.order.loadFailed')));
-    } finally {
-      loading.value = false;
-    }
+  function loadData() {
+    return search(buildQueryPayload());
   }
 
   function applyQuery() {
@@ -1470,6 +1343,8 @@
 
   function openCapture(row: TransactionOperation) {
     activeActionRow.value = row;
+    captureForm.amount = normalizeDecimalAmount(row.availableCaptureAmount ?? 0);
+    captureForm.mode = 'PARTIAL';
     captureForm.reason = '';
     captureForm.description = '';
     captureVisible.value = true;
@@ -1490,7 +1365,7 @@
     if (!transactionId) return;
     refundSaving.value = true;
     try {
-      await transactionApi.refund(transactionId, {
+      const result = await transactionApi.refund(transactionId, {
         amount: refundForm.amount,
         currency: refundForm.currency || labelCurrency(activeActionRow.value),
         reason: [t(`refundForm.reasons.${refundForm.reason}`), refundForm.description.trim()]
@@ -1501,7 +1376,7 @@
         transactionDateTime: activeActionRow.value.transactionDateTime!,
         rootTransactionDateTime: activeActionRow.value.rootTransactionDateTime!,
       });
-      ElMessage.success(t('refundForm.submitted'));
+      ElMessage({ type: result.status === 'SUCCESS' ? 'success' : result.status === 'FAILED' ? 'error' : 'info', message: t(`transactionAction.stages.${refundProgressKey(result)}`) });
       refundVisible.value = false;
       await loadData();
     } catch (error: unknown) {
@@ -1513,18 +1388,23 @@
 
   async function submitCapture() {
     if (!activeActionRow.value?.transactionId) return;
+    if (actionSaving.value || !(await captureFieldsRef.value?.validate()) || actionSaving.value) return;
     actionSaving.value = true;
     try {
       const action =
         activeActionRow.value.transactionType === 'PRE_AUTHORIZATION'
           ? transactionApi.preAuthCompletion
           : transactionApi.capture;
-      await action(activeActionRow.value.transactionId, {
-        reason: actionReasonText(captureForm.reason, captureForm.description),
+      const result = await action(activeActionRow.value.transactionId, {
+        reasonCode: captureForm.reason,
+              operationDescription: captureForm.description.trim(),
+              amount: captureForm.amount!,
+              currency: labelCurrency(activeActionRow.value),
         transactionDateTime: activeActionRow.value.transactionDateTime!,
         rootTransactionDateTime: activeActionRow.value.rootTransactionDateTime!,
       });
-      ElMessage.success(
+      if (result.status !== 'SUCCESS') ElMessage({ type: result.status === 'FAILED' ? 'error' : 'info', message: t(result.status === 'FAILED' ? 'transactionAction.requestFailed' : 'transactionAction.stages.unknown') });
+      else ElMessage.success(
         t(
           `transaction.order.${
             activeActionRow.value.transactionType === 'PRE_AUTHORIZATION'
@@ -1555,14 +1435,17 @@
 
   async function submitVoid() {
     if (!activeActionRow.value?.transactionId) return;
+    if (actionSaving.value || !(await voidFieldsRef.value?.validate()) || actionSaving.value) return;
     actionSaving.value = true;
     try {
-      await transactionApi.voidPayment(activeActionRow.value.transactionId, {
-        reason: actionReasonText(voidForm.reason, voidForm.description),
+      const result = await transactionApi.voidPayment(activeActionRow.value.transactionId, {
+        reasonCode: voidForm.reason,
+              operationDescription: voidForm.description.trim(),
         transactionDateTime: activeActionRow.value.transactionDateTime!,
         rootTransactionDateTime: activeActionRow.value.rootTransactionDateTime!,
       });
-      ElMessage.success(t('transaction.order.voidSuccess'));
+      if (result.status === 'SUCCESS') ElMessage.success(t('transaction.order.voidSuccess'));
+      else ElMessage({ type: result.status === 'FAILED' ? 'error' : 'info', message: t(result.status === 'FAILED' ? 'transactionAction.requestFailed' : 'transactionAction.stages.unknown') });
       voidVisible.value = false;
       await loadData();
     } catch (error: unknown) {
@@ -1600,25 +1483,14 @@
     return row?.labelCurrency || '';
   }
 
-  function money(
-    value?: number | string | null,
-    currency?: string,
-    currencyExponent?: number | null,
-  ) {
-    return moneyText(value, currency, currencyExponent);
-  }
-
   function orderDisplayAmount(row?: TransactionOrder | TransactionOperation | null) {
     const currentAmount = row && !isTransactionOperation(row) ? row.currentAmount : undefined;
     return currentAmount ?? row?.labelAmount;
   }
 
   function fullLabelAmount(row: TransactionOperation) {
-    return row.labelAmount ?? '0';
-  }
-
-  function amountInputText(row?: TransactionOperation | null, amount?: number | string | null) {
-    return money(amount, undefined, row?.currencyExponent);
+    return ['AUTHORIZATION', 'PRE_AUTHORIZATION'].includes(row.transactionType || '')
+      ? row.authorizedAmount ?? row.labelAmount ?? '0' : row.labelAmount ?? '0';
   }
 
   function labelCurrency(row?: TransactionOrder | TransactionOperation | null) {
@@ -1635,27 +1507,11 @@
   }
 
   function canRefundRow(row: TransactionOperation) {
-    if (
-      row.transactionStatus !== 'SUCCESS' ||
-      !['PAYMENT', 'CAPTURE'].includes(row.transactionType || '')
-    ) {
-      return false;
-    }
-    return row.availableRefundAmount == null || row.availableRefundAmount === ''
-      ? true
-      : isPositiveDecimalAmount(row.availableRefundAmount);
+    return row.availableActions?.includes('REFUND') === true;
   }
 
   function canCaptureRow(row: TransactionOperation) {
-    if (
-      row.transactionStatus !== 'SUCCESS' ||
-      !['AUTHORIZATION', 'PRE_AUTHORIZATION'].includes(row.transactionType || '')
-    ) {
-      return false;
-    }
-    return row.availableCaptureAmount == null || row.availableCaptureAmount === ''
-      ? true
-      : isPositiveDecimalAmount(row.availableCaptureAmount);
+    return row.availableActions?.includes(row.transactionType === 'PRE_AUTHORIZATION' ? 'PRE_AUTH_COMPLETION' : 'CAPTURE') === true;
   }
 
   function captureActionText(row: TransactionOperation) {
@@ -1664,26 +1520,8 @@
     );
   }
 
-  function captureActionTip(row: TransactionOperation, enabled: boolean) {
-    const prefix = row.transactionType === 'PRE_AUTHORIZATION' ? 'preAuthCompletion' : 'capture';
-    return t(`transaction.order.${prefix}${enabled ? 'EnabledTip' : 'Disabled'}`);
-  }
-
   function canVoidRow(row: TransactionOperation) {
-    if (
-      row.transactionStatus !== 'SUCCESS' ||
-      !['AUTHORIZATION', 'PRE_AUTHORIZATION'].includes(row.transactionType || '')
-    ) {
-      return false;
-    }
-    return isZeroOrMissing(row.capturedAmount) && isZeroOrMissing(row.refundedAmount);
-  }
-
-  function isZeroOrMissing(value?: number | string | null) {
-    if (value === undefined || value === null || value === '') {
-      return true;
-    }
-    return normalizeDecimalAmount(value) === '0';
+    return row.availableActions?.includes('VOID') === true;
   }
 
   function labelAmountFor(
@@ -1694,23 +1532,6 @@
       return '0';
     }
     return labelAmount ?? row.labelAmount ?? '0';
-  }
-
-  function transactionActionReasonOptions(scope: 'capture' | 'void') {
-    const keys =
-      scope === 'capture'
-        ? ['GOODS_SHIPPED', 'SERVICE_COMPLETED', 'MERCHANT_CONFIRMED']
-        : ['CUSTOMER_CANCELLED', 'AUTHORIZATION_EXPIRED', 'MERCHANT_CONFIRMED'];
-    return keys.map((key) => ({
-      label: t(`transaction.order.actionReason.${key}`, key),
-      value: key,
-    }));
-  }
-
-  function actionReasonText(reason?: string, description?: string) {
-    const selectedReason = reason ? t(`transaction.order.actionReason.${reason}`, reason) : '';
-    const text = [selectedReason, description?.trim()].filter(Boolean).join(' - ');
-    return text || undefined;
   }
 
   function operationTimestamp(item: TransactionOperation) {
@@ -1863,6 +1684,11 @@
     background: #ffffff;
     box-shadow: var(--merchant-card-shadow-soft);
     overflow: hidden;
+  }
+
+  .transaction-result-strip__status {
+    grid-column: 1 / -1;
+    min-height: 34px;
   }
 
   .transaction-result-row,
@@ -2075,59 +1901,6 @@
     padding: 12px 16px;
   }
 
-  .transaction-search-form {
-    display: grid;
-    width: 100%;
-  }
-
-  .transaction-search-form__fields {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: end;
-    gap: 10px 18px;
-    width: 100%;
-  }
-
-  .transaction-search-form__fields :deep(.el-form-item),
-  .transaction-time-form-item {
-    display: grid;
-    grid-template-columns: 92px minmax(0, 1fr);
-    flex: 0 1 320px;
-    align-items: center;
-    gap: 8px;
-    margin: 0;
-    min-width: 0;
-  }
-
-  .transaction-search-form__fields :deep(.el-form-item.transaction-time-form-item) {
-    flex: 1 1 780px;
-    max-width: 100%;
-  }
-
-  .transaction-search-form :deep(.el-form-item__label) {
-    justify-content: flex-end;
-    width: 92px;
-    padding-right: 0;
-  }
-
-  .transaction-search-form :deep(.el-form-item__content) {
-    width: 100%;
-    min-width: 0;
-    margin-left: 0 !important;
-  }
-
-  .transaction-search-form :deep(.el-input),
-  .transaction-search-form :deep(.el-select) {
-    width: var(--merchant-search-control-width);
-    max-width: 100%;
-  }
-
-  .transaction-time-form-item :deep(.transaction-time-range-filter__timezone),
-  .transaction-time-form-item :deep(.transaction-time-range-filter__picker),
-  .transaction-time-form-item :deep(.el-date-editor) {
-    width: 100%;
-  }
-
   .transaction-brand-select__prefix :deep(.payment-logo-group),
   .transaction-brand-option__logo :deep(.payment-logo-group),
   .transaction-payment-cell__logos :deep(.payment-logo-group),
@@ -2165,29 +1938,6 @@
     font-family:
       ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
     font-size: 11px;
-  }
-
-  .transaction-time-form-item :deep(.el-form-item__content) {
-    width: 100%;
-  }
-
-  .transaction-search-form__fields :deep(.el-form-item.transaction-search-actions) {
-    display: block;
-    flex: 1 1 160px;
-    align-self: end;
-    margin-left: auto;
-    min-width: 160px;
-    width: auto;
-  }
-
-  .transaction-search-actions :deep(.el-form-item__content) {
-    display: flex;
-    flex-wrap: nowrap;
-    gap: 8px;
-    justify-content: flex-end;
-    align-items: center;
-    width: 100%;
-    margin-left: 0 !important;
   }
 
   .transaction-table-card {
@@ -2431,9 +2181,7 @@
 
   .transaction-detail-eyebrow,
   .transaction-detail-grid dt,
-  .transaction-detail-metrics dt,
-  .transaction-detail-statuses dt,
-  .transaction-action-detail-grid dt {
+  .transaction-detail-metrics dt {
     color: #64748b;
     font-size: 12px;
     font-weight: 500;
@@ -2528,10 +2276,6 @@
     border-bottom: 1px solid #e8edf3;
   }
 
-  .transaction-detail-grid > .transaction-detail-grid__wide {
-    grid-column: 1 / -1;
-  }
-
   .transaction-detail-grid dd {
     min-width: 0;
     margin: 0;
@@ -2556,35 +2300,6 @@
     align-items: center;
     gap: 8px;
     min-width: 0;
-  }
-
-  .transaction-detail-statuses {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-    margin: 0;
-    overflow: hidden;
-    border: 1px solid #e5eaf1;
-    border-radius: 6px;
-  }
-
-  .transaction-detail-statuses > div {
-    display: grid;
-    grid-template-columns: 118px minmax(0, 1fr);
-    align-items: center;
-    min-width: 0;
-    gap: 12px;
-    padding: 11px 14px;
-    border-right: 1px solid #e5eaf1;
-  }
-
-  .transaction-detail-statuses > div:last-child {
-    border-right: 0;
-  }
-
-  .transaction-detail-statuses dd {
-    min-width: 0;
-    margin: 0;
-    text-align: left;
   }
 
   .transaction-timeline-panel {
@@ -2633,198 +2348,9 @@
     overflow-wrap: anywhere;
   }
 
-  .transaction-action-dialog :deep(.el-dialog) {
-    border-radius: 8px;
-  }
-
-  .transaction-action-dialog :deep(.el-dialog__header) {
-    padding: 20px 24px 12px;
-    margin-right: 0;
-    border-bottom: 1px solid #edf2f7;
-  }
-
-  .transaction-action-dialog :deep(.el-dialog__title) {
-    color: var(--merchant-ink);
-    font-size: 18px;
-    font-weight: 800;
-  }
-
-  .transaction-action-dialog :deep(.el-dialog__body) {
-    padding: 18px 24px 8px;
-  }
-
-  .transaction-action-alert,
-  .transaction-action-bottom-alert {
-    border-radius: 6px;
-  }
-
-  .transaction-action-alert {
-    margin-bottom: 14px;
-  }
-
-  .transaction-action-bottom-alert {
-    margin-top: 14px;
-  }
-
-  .transaction-action-alert :deep(.el-alert__title),
-  .transaction-action-bottom-alert :deep(.el-alert__title) {
-    font-size: 13px;
-    line-height: 1.55;
-  }
-
-  .transaction-action-section {
-    display: grid;
-    gap: 12px;
-    margin-bottom: 14px;
-  }
-
-  .transaction-action-section h3 {
-    margin: 0;
-    color: var(--merchant-ink);
-    font-size: 14px;
-    font-weight: 800;
-  }
-
-  .transaction-action-detail-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1px;
-    padding: 1px;
-    margin: 0;
-    border: 1px solid #e4ebf3;
-    border-radius: 8px;
-    background: #e4ebf3;
-    overflow: hidden;
-  }
-
-  .transaction-action-detail-grid div {
-    display: grid;
-    gap: 6px;
-    min-width: 0;
-    padding: 11px 13px;
-    background: #ffffff;
-  }
-
-  .transaction-action-detail-grid dt {
-    color: #64748b;
-    font-size: 12px;
-    font-weight: 700;
-  }
-
-  .transaction-action-detail-grid dd {
-    min-width: 0;
-    margin: 0;
-    color: #1f2937;
-    font-size: 13px;
-    line-height: 1.45;
-    overflow-wrap: anywhere;
-  }
-
-  .transaction-action-money {
-    font-weight: 800;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .transaction-action-amount-card {
-    display: grid;
-    gap: 5px;
-    padding: 12px 14px;
-    border: 1px solid #f6d9b3;
-    border-radius: 6px;
-    background: #fff7ed;
-  }
-
-  .transaction-action-amount-card--warning {
-    border-color: #f1c087;
-  }
-
-  .transaction-action-amount-card span,
-  .transaction-action-amount-card em {
-    color: #64748b;
-    font-size: 12px;
-    font-style: normal;
-  }
-
-  .transaction-action-amount-card strong {
-    color: var(--merchant-ink);
-    font-size: 20px;
-    line-height: 1.2;
-  }
-
-  .transaction-action-form {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px 14px;
-  }
-
-  .transaction-action-form :deep(.el-form-item) {
-    margin-bottom: 0;
-  }
-
-  .transaction-action-form :deep(.el-form-item__label) {
-    padding-bottom: 5px;
-    color: #344054;
-    font-size: 12px;
-    font-weight: 700;
-    line-height: 16px;
-  }
-
-  .transaction-action-form :deep(.el-input-number),
-  .transaction-action-form :deep(.el-input),
-  .transaction-action-form :deep(.el-select),
-  .transaction-action-form :deep(.el-textarea) {
-    width: 100%;
-  }
-
-  .transaction-action-form :deep(.el-input__wrapper),
-  .transaction-action-form :deep(.el-select__wrapper),
-  .transaction-action-form :deep(.el-textarea__inner) {
-    border-radius: 6px;
-  }
-
-  .transaction-action-form__reason {
-    grid-column: 1 / -1;
-  }
-
-  .transaction-action-amount-line {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 64px;
-    gap: 8px;
-    width: 100%;
-  }
-
-  .transaction-action-currency {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 64px;
-    height: 32px;
-    border: 1px solid #dcdfe6;
-    border-radius: 6px;
-    background: #f8fafc;
-    color: #344054;
-    font-size: 12px;
-    font-weight: 700;
-  }
-
-  @media (min-width: 1680px) {
-    .transaction-search-form__fields {
-      gap: 10px 18px;
-    }
-  }
-
   @media (max-width: 1180px) {
     .transaction-result-strip__summary {
       grid-template-columns: minmax(0, 3fr) minmax(340px, 2fr);
-    }
-
-    .transaction-search-form__fields :deep(.el-form-item.transaction-search-actions) {
-      flex-basis: 100%;
-    }
-
-    .transaction-time-form-item {
-      flex-basis: 100%;
-      min-width: 0;
     }
   }
 
@@ -2835,10 +2361,7 @@
 
     .transaction-detail-hero,
     .transaction-detail-grid,
-    .transaction-detail-metrics,
-    .transaction-detail-statuses,
-    .transaction-action-detail-grid,
-    .transaction-action-form {
+    .transaction-detail-metrics {
       grid-template-columns: 1fr;
     }
 
@@ -2869,23 +2392,17 @@
       justify-items: start;
     }
 
-    .transaction-detail-metrics > div,
-    .transaction-detail-statuses > div {
+    .transaction-detail-metrics > div {
       border-right: 0;
       border-bottom: 1px solid #e5eaf1;
     }
 
-    .transaction-detail-metrics > div:last-child,
-    .transaction-detail-statuses > div:last-child {
+    .transaction-detail-metrics > div:last-child {
       border-bottom: 0;
     }
 
     .transaction-detail-grid > div {
       border-right: 0;
-    }
-
-    .transaction-detail-grid > .transaction-detail-grid__wide {
-      grid-column: auto;
     }
 
     .transaction-timeline-item__head {
@@ -2900,10 +2417,6 @@
     .transaction-timeline-item__amount {
       grid-column: 1 / -1;
       justify-self: start;
-    }
-
-    .transaction-search-form {
-      padding-bottom: 0;
     }
 
     .transaction-result-strip__summary,
@@ -2926,44 +2439,6 @@
 
     .transaction-result-row__label {
       border-right: 0;
-    }
-
-    .transaction-search-form__fields :deep(.el-form-item),
-    .transaction-time-form-item {
-      display: grid;
-      grid-template-columns: 1fr;
-      flex-basis: 100%;
-      gap: 6px;
-      width: 100%;
-    }
-
-    .transaction-search-form :deep(.el-form-item__label) {
-      justify-content: flex-start;
-      width: 100%;
-      min-height: auto;
-      padding: 0;
-      line-height: 18px;
-      text-align: left;
-    }
-
-    .transaction-search-form :deep(.el-form-item__content) {
-      width: 100%;
-      margin-left: 0 !important;
-    }
-
-    .transaction-search-actions :deep(.el-form-item__content) {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      justify-content: stretch;
-    }
-
-    .transaction-search-form__fields :deep(.el-form-item.transaction-search-actions) {
-      flex-basis: 100%;
-      min-width: 0;
-    }
-
-    .transaction-search-actions :deep(.el-button) {
-      width: 100%;
     }
 
     .pagination-container {

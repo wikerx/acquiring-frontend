@@ -22,8 +22,8 @@
             <el-table-column prop="merchantOrderNo" :label="t('transaction.settlement.merchantOrderNo')" min-width="190" align="center" show-overflow-tooltip />
             <el-table-column prop="sourceTransactionId" :label="t('transaction.fields.transactionId')" min-width="205" align="center" show-overflow-tooltip><template #default="{ row }"><el-button link type="primary" @click="openTransaction(row)">{{ row.sourceTransactionId }}</el-button></template></el-table-column>
             <el-table-column :label="t('transaction.settlement.paymentTypeMethod')" min-width="190" align="center"><template #default="{ row }"><PaymentMethodDisplay :payment-types="dimensionItems('paymentTypeValue', row.paymentType)" :payment-methods="dimensionItems('paymentMethodValue', row.paymentMethod)" /></template></el-table-column>
-            <el-table-column :label="t('transaction.fields.transactionType')" min-width="150" align="center"><template #default="{ row }"><TransactionTypeDisplay :value="row.transactionType" :label="enumText('transactionTypeValue', row.transactionType)" /></template></el-table-column>
-            <el-table-column :label="t('transaction.settlement.sourceAmount')" min-width="190" align="right"><template #default="{ row }"><CurrencyAmountDisplay :amount="row.sourceAmount" :currency="row.sourceCurrency" :exponent="row.sourceCurrencyExponent" :locale="String(locale)" align="end" /></template></el-table-column>
+            <el-table-column :label="t('transaction.fields.transactionType')" min-width="150" align="center"><template #default="{ row }"><TransactionTypeDisplay class="result-item__transaction-type" :value="row.transactionType" :label="enumText('transactionTypeValue', row.transactionType)" /></template></el-table-column>
+            <el-table-column :label="t('transaction.settlement.sourceAmount')" min-width="190" align="right"><template #default="{ row }"><CurrencyAmountDisplay fee-precision :amount="row.sourceAmountExact ?? row.sourceAmount" :currency="row.sourceCurrency" :exponent="row.sourceCurrencyExponent" :locale="String(locale)" align="end" /></template></el-table-column>
             <el-table-column :label="t('transaction.settlement.netAmount')" min-width="200" align="right"><template #default="{ row }"><CurrencyAmountDisplay :amount="row.netTargetAmount" :currency="row.targetCurrency" :exponent="row.targetCurrencyExponent" :locale="String(locale)" align="end" emphasized /></template></el-table-column>
             <el-table-column :label="t('transaction.clearing.direction')" width="96" align="center"><template #default="{ row }"><DirectionTag :direction="row.netDirection" :label="enumText('directionValue', row.netDirection)" /></template></el-table-column>
             <el-table-column prop="componentCount" :label="t('transaction.settlement.componentCount')" width="108" align="center" />
@@ -35,15 +35,25 @@
         <el-drawer v-model="componentVisible" :title="t('transaction.settlement.financialComponents')" size="min(1180px, 96vw)" destroy-on-close>
             <template v-if="selectedTransaction">
                 <div class="component-identity"><div><span>{{ t('transaction.fields.transactionId') }}</span><strong>{{ selectedTransaction.sourceTransactionId }}</strong></div><div><span>{{ t('transaction.settlement.merchantOrderNo') }}</span><strong>{{ selectedTransaction.merchantOrderNo || '-' }}</strong></div><div><span>{{ t('transaction.settlement.netAmount') }}</span><strong><CurrencyAmountDisplay :amount="selectedTransaction.netTargetAmount" :currency="selectedTransaction.targetCurrency" :exponent="selectedTransaction.targetCurrencyExponent" :locale="String(locale)" emphasized /></strong></div></div>
+                <TransactionFeeBreakdown
+                    v-if="feeStatement"
+                    :facts="feeStatement"
+                    :transaction-id="selectedTransaction?.sourceTransactionId"
+                    :transaction-type="selectedTransaction?.transactionType"
+                    :locale="String(locale)"
+                />
                 <el-table v-loading="componentLoading" :data="componentRows" border size="small">
                     <el-table-column prop="settlementResultItemNo" :label="t('transaction.settlement.resultItemNo')" min-width="220" fixed="left" align="center" show-overflow-tooltip />
                     <el-table-column :label="t('transaction.settlement.resultItemType')" min-width="150" align="center"><template #default="{ row }">{{ itemTypeText(row.resultItemType) }}</template></el-table-column>
                     <el-table-column :label="t('transaction.settlement.resultRole')" min-width="150" align="center"><template #default="{ row }">{{ roleText(row.resultRole) }}</template></el-table-column>
                     <el-table-column :label="t('transaction.clearing.feeCategory')" min-width="135" align="center"><template #default="{ row }">{{ enumText('feeCategoryValue', row.feeCategory) }}</template></el-table-column>
                     <el-table-column :label="t('transaction.clearing.direction')" width="96" align="center"><template #default="{ row }"><DirectionTag :direction="row.direction" :label="enumText('directionValue', row.direction)" /></template></el-table-column>
-                    <el-table-column :label="t('transaction.settlement.sourceAmount')" min-width="180" align="right"><template #default="{ row }"><CurrencyAmountDisplay :amount="row.sourceAmount" :currency="row.sourceCurrency" :exponent="row.sourceCurrencyExponent" :locale="String(locale)" align="end" /></template></el-table-column>
+                    <el-table-column :label="t('transaction.settlement.sourceAmount')" min-width="180" align="right"><template #default="{ row }"><CurrencyAmountDisplay fee-precision :amount="row.sourceAmountExact ?? row.sourceAmount" :currency="row.sourceCurrency" :exponent="row.sourceCurrencyExponent" :locale="String(locale)" align="end" /></template></el-table-column>
                     <el-table-column :label="t('transaction.settlement.directRate')" min-width="150" align="right"><template #default="{ row }">{{ rateText(row.directRate, String(locale)) }}</template></el-table-column>
-                    <el-table-column :label="t('transaction.settlement.targetAmount')" min-width="180" align="right"><template #default="{ row }"><CurrencyAmountDisplay :amount="row.targetAmount" :currency="row.targetCurrency" :exponent="row.targetCurrencyExponent" :locale="String(locale)" align="end" /></template></el-table-column>
+                    <el-table-column :label="transactionFeeText(String(locale), 'unrounded')" min-width="200" align="right">
+                        <template #default="{ row }"><CurrencyAmountDisplay fee-precision :amount="row.unroundedTargetAmountExact ?? row.unroundedTargetAmount" :currency="row.targetCurrency" :locale="String(locale)" align="end" /></template>
+                    </el-table-column>
+                    <el-table-column :label="t('transaction.settlement.targetAmount')" min-width="180" align="right"><template #default="{ row }"><CurrencyAmountDisplay fee-precision :amount="row.targetAmountExact ?? row.targetAmount" :currency="row.targetCurrency" :exponent="row.targetCurrencyExponent" :locale="String(locale)" align="end" /></template></el-table-column>
                     <el-table-column :label="t('transaction.settlement.appliedLimit')" min-width="126" align="center"><template #default="{ row }">{{ enumText('appliedLimitValue', row.appliedLimit) }}</template></el-table-column>
                 </el-table>
                 <el-empty v-if="!componentLoading && !componentRows.length" :description="t('transaction.settlement.componentEmpty')" :image-size="72" />
@@ -54,10 +64,12 @@
 </template>
 
 <script setup lang="ts">
+import { getClearingRecordDetail } from '@/api/transaction';
+import { useUserStore } from '@/store/modules/user';
 import { onMounted, reactive, ref } from 'vue';
 import { Download, RefreshLeft, Search, View } from '@element-plus/icons-vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
-import { CurrencyAmountDisplay, DirectionTag, PaymentMethodDisplay, TransactionTypeDisplay } from '@acquiring/shared';
+import { TransactionFeeBreakdown, useTransactionFeeStatement, CurrencyAmountDisplay, transactionFeeText, DirectionTag, PaymentMethodDisplay, TransactionTypeDisplay } from '@acquiring/shared';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import { searchSettlementResultItemComponents, searchSettlementResultItems, submitSettlementResultItemExportTask, type SettlementResultItem, type SettlementResultItemQuery, type SettlementTransactionSummary } from '@/api/settlement';
@@ -75,7 +87,7 @@ const itemTypes = ['PRINCIPAL', 'FEE_COMPONENT', 'FEE_GROUP_FINAL', 'RESERVE_HOL
 const showSearch = ref(true), loading = ref(false), exporting = ref(false);
 const rows = ref<SettlementTransactionSummary[]>([]), total = ref(0);
 const dateRange = ref<[string, string]>(defaultDateRange());
-const transactionTimeRange = ref<[string, string] | []>([]);
+const transactionTimeRange = ref<[string, string] | [] | null>([]);
 const query = reactive<SettlementResultItemQuery>({ beginBusinessDate: '', endBusinessDate: '', pageNo: 1, pageSize: 10 });
 const componentVisible = ref(false), componentLoading = ref(false);
 const componentRows = ref<SettlementResultItem[]>([]), componentTotal = ref(0);
@@ -91,7 +103,7 @@ onMounted(() => {
     void loadData();
 });
 
-function requestQuery(): SettlementResultItemQuery { return { ...query, settlementBatchNo: query.settlementBatchNo || undefined, merchantId: query.merchantId || undefined, merchantOrderNo: query.merchantOrderNo || undefined, sourceTransactionId: query.sourceTransactionId || undefined, resultItemType: query.resultItemType || undefined, direction: query.direction || undefined, targetCurrency: query.targetCurrency || undefined, beginTransactionTime: transactionTimeRange.value[0] || undefined, endTransactionTime: transactionTimeRange.value[1] || undefined, beginBusinessDate: dateRange.value[0], endBusinessDate: dateRange.value[1] }; }
+function requestQuery(): SettlementResultItemQuery { return { ...query, settlementBatchNo: query.settlementBatchNo || undefined, merchantId: query.merchantId || undefined, merchantOrderNo: query.merchantOrderNo || undefined, sourceTransactionId: query.sourceTransactionId || undefined, resultItemType: query.resultItemType || undefined, direction: query.direction || undefined, targetCurrency: query.targetCurrency || undefined, beginTransactionTime: transactionTimeRange.value?.[0] || undefined, endTransactionTime: transactionTimeRange.value?.[1] || undefined, beginBusinessDate: dateRange.value[0], endBusinessDate: dateRange.value[1] }; }
 async function loadData() { loading.value = true; try { const result = await searchSettlementResultItems(requestQuery()); rows.value = result.records || []; total.value = result.total || 0; } catch (error) { showError(error, 'common.loadFailed'); } finally { loading.value = false; } }
 function handleSearch() { query.pageNo = 1; void loadData(); }
 function handleReset() { Object.assign(query, { settlementBatchNo: undefined, merchantId: undefined, merchantOrderNo: undefined, sourceTransactionId: undefined, resultItemType: undefined, direction: undefined, targetCurrency: undefined, pageNo: 1 }); dateRange.value = defaultDateRange(); transactionTimeRange.value = []; void loadData(); }
@@ -129,15 +141,23 @@ function itemTypeText(value?: string) { return enumText('resultItemTypeValue', v
 function roleText(value?: string) { return enumText('resultRoleValue', value); }
 function dimensionItems(group: string, value?: string) { return value ? [{ value, label: enumText(group, value) }] : []; }
 function showError(error: unknown, key: string) { ElMessage.error((error as { friendlyMessage?: string })?.friendlyMessage || (error instanceof Error ? error.message : t(key))); }
+const feeUser = useUserStore();
+const feeStatement = useTransactionFeeStatement(() => {
+    if (!componentVisible.value || !selectedTransaction.value || !(feeUser.hasPermission('clearing:record:detail'))) return null;
+    return {
+        transactionId: selectedTransaction.value.sourceTransactionId,
+        transactionDateTime: selectedTransaction.value.sourceTransactionDateTime,
+        settlementBatchNo: selectedTransaction.value.settlementBatchNo,
+    };
+}, getClearingRecordDetail);
 </script>
 
 <style scoped>
-.search-form :deep(.el-input), .search-form :deep(.el-select) { width: 220px; }
-.search-form :deep(.el-date-editor) { width: 330px; }
+.result-item__transaction-type :deep(.transaction-type-display__text) { white-space: normal; word-break: normal; }
 .component-identity { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 14px; border-top: 1px solid var(--el-border-color); border-left: 1px solid var(--el-border-color); }
 .component-identity > div { min-width: 0; padding: 12px 14px; border-right: 1px solid var(--el-border-color); border-bottom: 1px solid var(--el-border-color); text-align: center; }
-.component-identity span, .component-identity strong { display: block; }
-.component-identity span { margin-bottom: 5px; color: var(--el-text-color-secondary); font-size: 12px; }
-.component-identity strong { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.component-identity > div > span, .component-identity > div > strong { display: block; }
+.component-identity > div > span { margin-bottom: 5px; color: var(--el-text-color-secondary); font-size: 12px; }
+.component-identity > div > strong { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 @media (max-width: 720px) { .component-identity { grid-template-columns: 1fr; } }
 </style>

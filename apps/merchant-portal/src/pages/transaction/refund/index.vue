@@ -2,7 +2,7 @@
     <div class="page system-page merchant-redesigned-page merchant-refund-page">
         <section class="merchant-list-card merchant-search-card merchant-refund-filter">
             <el-form v-show="showSearch" :model="query" inline size="small" class="search-form merchant-refund-search">
-                <div class="merchant-refund-search__fields">
+                <div class="search-form__fields">
                     <el-form-item :label="t('transaction.refund.refundTransactionId')">
                         <el-input v-model.trim="query.refundTransactionId" :placeholder="t('common.pleaseInput')" clearable @keyup.enter="applyQuery" />
                     </el-form-item>
@@ -25,7 +25,7 @@
                             <el-option v-for="item in refundScopeOptions" :key="item.value" :label="item.label" :value="item.value" />
                         </el-select>
                     </el-form-item>
-                    <div class="merchant-refund-search__tail">
+                    <div class="search-form__fields">
                         <el-form-item :label="t('transaction.refund.timeRange')" class="merchant-refund-time-item">
                             <TransactionTimeRangeFilter
                                 v-model="dateRange"
@@ -35,7 +35,7 @@
                                 default-preset="today"
                             />
                         </el-form-item>
-                        <el-form-item class="merchant-search-actions merchant-refund-search__actions">
+                        <el-form-item class="merchant-search-actions">
                             <el-button type="primary" :icon="Search" @click="applyQuery">{{ t('common.search') }}</el-button>
                             <el-button :icon="RefreshLeft" @click="resetQuery">{{ t('common.reset') }}</el-button>
                         </el-form-item>
@@ -143,6 +143,7 @@
 </template>
 
 <script setup lang="ts">
+import { refundProgressKey, useTransactionRefresh } from '@acquiring/shared';
 import { computed, onMounted, reactive, ref } from 'vue';
 import { Download, RefreshLeft, Search, View } from '@element-plus/icons-vue';
 import { CurrencyAmountDisplay, isPositiveDecimalAmount, PaymentLogoGroup, TransactionStatusDisplay, TransactionTypeDisplay } from '@acquiring/shared';
@@ -206,6 +207,15 @@ const summaryItems = computed(() => [
     { key: 'success', label: t('transaction.refund.summary.success'), value: summary.value.successCount, tone: 'success', amounts: currencyAmounts('successfulAmount') },
 ]);
 
+useTransactionRefresh(async () => {
+    await loadData();
+    if (detailVisible.value && detail.value?.refund) {
+        const current = detail.value.refund;
+        const latest = await transactionApi.refundDetail(current.refundTransactionId, current.transactionDateTime);
+        if (detailVisible.value && detail.value?.refund.refundTransactionId === current.refundTransactionId) detail.value = latest;
+    }
+}, () => !loading.value && !detailLoading.value);
+
 onMounted(loadData);
 
 function options(values: string[], key: string): TransactionDictOption[] {
@@ -234,20 +244,24 @@ function paymentLogoKeys(row: MerchantRefundRecord) {
     return transactionPaymentLogoKeys(row.paymentMethod, row.paymentBrand);
 }
 
+let dataVersion = 0;
 async function loadData() {
+  const version = ++dataVersion;
     loading.value = true;
     try {
         const result = await transactionApi.searchRefunds(buildQuery(page.value, pageSize.value));
+    if (version !== dataVersion) return;
         rows.value = result.page?.records || [];
         total.value = result.page?.total || 0;
         summary.value = result.summary || emptySummary();
     } catch (error: any) {
+    if (version !== dataVersion) return;
         rows.value = [];
         total.value = 0;
         summary.value = emptySummary();
         ElMessage.error(error?.friendlyMessage || error?.message || t('transaction.refund.loadFailed'));
     } finally {
-        loading.value = false;
+        if (version === dataVersion) loading.value = false;
     }
 }
 
@@ -308,11 +322,9 @@ async function openDetail(row: MerchantRefundRecord) {
 }
 
 function visibleMessage(row: MerchantRefundRecord) {
-    if (row.approvalStatus === 'PENDING') return t('transaction.refund.message.pendingApproval');
-    if (row.approvalStatus === 'REJECTED' || row.approvalStatus === 'EXPIRED') return t('transaction.refund.message.notApproved');
-    if (row.transactionStatus === 'PENDING' || row.transactionStatus === 'PROCESSING') return t('transaction.refund.message.processing');
-    if (row.transactionStatus === 'SUCCESS') return t('transaction.refund.message.success');
-    return t('transaction.refund.message.failed');
+    const stage = refundProgressKey(row);
+    const message = t(`transactionAction.stages.${stage}`);
+    return stage === 'failed' && row.merchantVisibleMessage ? `${message} ${row.merchantVisibleMessage}` : message;
 }
 
 function approvalTagType(status?: string) {
@@ -331,46 +343,6 @@ function emptySummary(): MerchantRefundSummary {
 .merchant-refund-page {
     display: grid;
     gap: 10px;
-}
-
-.merchant-refund-search__fields {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-start;
-    gap: 8px 12px;
-}
-
-.merchant-refund-search :deep(.el-form-item) {
-    margin: 0;
-}
-
-.merchant-refund-search :deep(.el-input),
-.merchant-refund-search :deep(.el-select) {
-    width: 200px;
-}
-
-.merchant-refund-search__tail {
-    display: flex;
-    flex: 1 1 900px;
-    align-items: flex-start;
-    gap: 12px;
-    min-width: 0;
-}
-
-.merchant-refund-time-item {
-    flex: 1 1 auto;
-    max-width: none;
-    min-width: 0;
-}
-
-.merchant-refund-time-item :deep(.el-form-item__content) {
-    min-width: 0;
-}
-
-.merchant-refund-search__actions {
-    flex: 0 0 auto;
-    align-self: flex-start;
-    min-width: 144px;
 }
 
 .merchant-refund-summary {
@@ -494,13 +466,6 @@ function emptySummary(): MerchantRefundSummary {
     }
 }
 
-@media (max-width: 720px) {
-    .merchant-refund-search__tail {
-        flex-basis: 100%;
-        flex-wrap: wrap;
-    }
-}
-
 @media (max-width: 640px) {
     .merchant-refund-summary {
         grid-template-columns: 1fr;
@@ -514,12 +479,6 @@ function emptySummary(): MerchantRefundSummary {
 
     .merchant-refund-summary__item:last-child {
         border-bottom: 0;
-    }
-
-    .merchant-refund-search__fields :deep(.el-form-item),
-    .merchant-refund-search__fields :deep(.el-input),
-    .merchant-refund-search__fields :deep(.el-select) {
-        width: 100%;
     }
 }
 </style>

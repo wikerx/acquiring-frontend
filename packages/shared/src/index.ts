@@ -3,6 +3,7 @@ import { createDuplicateSubmissionGuard } from './submissionGuard';
 export * from './brand';
 export { default as PrivateImage } from './components/PrivateImage.vue';
 export { default as ImagePicker } from './components/ImagePicker.vue';
+export { default as ChannelDisplay } from './components/ChannelDisplay.vue';
 export * from './amount';
 export * from './refund';
 export { default as RefundFields } from './components/RefundFields.vue';
@@ -11,6 +12,7 @@ export * from './paymentBrand';
 export * from './transactionPresentation';
 export * from './transactionStagePresentation';
 export * from './currencyPresentation';
+export * from './merchantProfileOptions';
 export { default as PaymentLogoGroup } from './components/PaymentLogoGroup.vue';
 export { default as PaymentLogoMark } from './components/PaymentLogoMark.vue';
 export { default as PaymentMethodDisplay } from './components/PaymentMethodDisplay.vue';
@@ -28,12 +30,20 @@ export { default as MerchantIdentityDisplay } from './components/MerchantIdentit
 export { default as VexraBrandLogo } from './components/VexraBrandLogo.vue';
 export { default as SettlementVoucher } from './components/SettlementVoucher.vue';
 export { default as AnalyticsChart } from './components/AnalyticsChart.vue';
+export { default as AnalyticsMonitoringAvailability } from './components/AnalyticsMonitoringAvailability.vue';
 export { default as AnalyticsPaymentPerformance } from './components/AnalyticsPaymentPerformance.vue';
 export { default as TableRowActions } from './components/TableRowActions.vue';
 export * from './tableRowActions';
 export * from './transactionAnalytics';
 export * from './settlementVoucher';
 export * from './settlementVoucherPdf';
+export * from './disputeEventFee';
+export * from './disputeAlertBrand';
+export * from './transactionFeeFacts';
+export * from './feeStatementWorkbook';
+export * from './transactionFeeMessages';
+export { default as TransactionFeeBreakdown } from './components/TransactionFeeBreakdown.vue';
+export * from './useTransactionFeeStatement';
 export * from './submissionGuard';
 
 declare module 'axios' {
@@ -633,3 +643,18 @@ export function formatDateTime(value?: string | null): string {
     }
     return value.replace('T', ' ').slice(0, 19);
 }
+
+export * from './paymentLink';
+export * from './paymentLinkMessages';
+export { default as PaymentLinkStatusDisplay } from './components/PaymentLinkStatusDisplay.vue';
+export { default as PaymentLinkWorkspace } from './components/PaymentLinkWorkspace.vue';
+export { default as CheckoutOrderSummary } from './components/CheckoutOrderSummary.vue';
+export { default as CheckoutMerchantLogo } from './components/CheckoutMerchantLogo.vue';
+export * from './paymentLinkPresentation';
+
+export * from './transactionAction';
+export * from './transactionListQuery';
+export * from './transactionAnalyticsQuery';
+export { default as ConsoleActionFields } from './components/ConsoleActionFields.vue';
+export { default as TransactionActionSourceSummary } from './components/TransactionActionSourceSummary.vue';
+export { formatTransactionCardDisplay, formatTransactionCardBin } from './transactionCardDisplay';
