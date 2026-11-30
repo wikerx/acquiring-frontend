@@ -4,7 +4,7 @@
 >
 > 适用仓库：`acquiring-frontend`、`acquiring-orchestration`
 >
-> 需求依据：《Vexra Admin 系统监控完整设计与 Codex 实施说明 v1.1（含图表规范）》
+> 本文依据 Vexra Admin 系统监控设计 v1.1（含图表规范）。
 >
 > 本文性质：已实施状态、技术约束、验证证据和差异说明。本文不声明未接入的基础设施能力已经可用。
 

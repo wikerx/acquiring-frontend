@@ -2,9 +2,9 @@
 
 ## 1. 适用范围
 
-本规范适用于 `admin-system`、`merchant-portal`、`hosted-checkout` 和 `@acquiring/shared`。根及应用目录下的 `AGENTS.md` 是 AI 开发时自动生效的约束，本文件说明长期维护原则。
+本规范适用于 `admin-system`、`merchant-portal`、`hosted-checkout` 和 `@acquiring/shared`。
 
-历史菜单和表格整改方案用于追溯背景，不再要求每次前端任务全文加载。
+历史菜单和表格整改方案用于追溯背景。
 
 ## 2. 技术基线
 

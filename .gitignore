@@ -4,13 +4,6 @@ Thumbs.db
 .idea/
 .vscode/
 
-.agents/*
-!.agents/skills/
-.agents/skills/*
-!.agents/skills/acquiring-frontend-development/
-!.agents/skills/acquiring-frontend-development/**
-.claude/
-.codex-history/
 .github/*
 !.github/workflows/
 .github/workflows/*
