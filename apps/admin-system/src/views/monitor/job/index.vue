@@ -173,7 +173,7 @@
                         <el-radio :value="1">{{ $t('common.yes') }}</el-radio>
                     </el-radio-group>
                 </el-form-item>
-                <el-form-item :label="$t('common.status')" prop="status">
+                <el-form-item v-if="formMode === 'create'" :label="$t('common.status')" prop="status">
                     <el-select v-model="form.status" style="width: 100%">
                         <el-option :label="$t('monitor.job.statusEnabled')" value="ENABLED" />
                         <el-option :label="$t('monitor.job.statusDisabled')" value="DISABLED" />
@@ -268,6 +268,7 @@ import {
     type JobHandlerOption,
     type JobExecutionTrendResponse,
     type JobTaskRow,
+    type JobTaskEditRequest,
     type JobTaskSaveRequest,
 } from '@/api/monitor/job';
 import { createEmptyJobTrendDataset, createJobTrendDataset, monitorLoadState } from '@/api/monitor/workbenchAdapters';
@@ -498,7 +499,6 @@ function handleEdit(row?: JobTaskRow) {
         retryIntervalSeconds: row.retryIntervalSeconds,
         allowConcurrent: row.allowConcurrent,
         params: row.params || '',
-        status: row.status as 'ENABLED' | 'DISABLED',
         description: row.description || '',
     });
     dialogVisible.value = true;
@@ -533,7 +533,7 @@ async function submitForm() {
     if (!valid) {
         return;
     }
-    const payload: JobTaskSaveRequest = {
+    const payload: JobTaskEditRequest = {
         jobCode: form.jobCode.trim(),
         jobName: form.jobName.trim(),
         jobGroup: form.jobGroup.trim(),
@@ -547,12 +547,11 @@ async function submitForm() {
         retryIntervalSeconds: form.retryIntervalSeconds,
         allowConcurrent: form.allowConcurrent,
         params: String(form.params || '').trim(),
-        status: form.status,
         description: String(form.description || '').trim(),
     };
     try {
         if (formMode.value === 'create') {
-            await createJob(payload);
+            await createJob({ ...payload, status: form.status });
             ElMessage.success(t('common.addSuccess'));
         } else if (form.id) {
             await updateJob(form.id, payload);

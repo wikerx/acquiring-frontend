@@ -54,7 +54,7 @@ export interface JobHandlerOption {
     allowConcurrent?: boolean;
 }
 
-export interface JobTaskSaveRequest {
+export interface JobTaskEditRequest {
     jobCode: string;
     jobName: string;
     jobGroup: string;
@@ -68,8 +68,11 @@ export interface JobTaskSaveRequest {
     retryIntervalSeconds: number;
     allowConcurrent: number;
     params?: string;
-    status: 'ENABLED' | 'DISABLED';
     description?: string;
+}
+
+export interface JobTaskSaveRequest extends JobTaskEditRequest {
+    status: 'ENABLED' | 'DISABLED';
 }
 
 export interface JobManualTriggerRequest {
@@ -111,7 +114,7 @@ export async function createJob(payload: JobTaskSaveRequest): Promise<JobTaskRow
     return unwrapResult(result.data);
 }
 
-export async function updateJob(taskId: number, payload: JobTaskSaveRequest): Promise<JobTaskRow> {
+export async function updateJob(taskId: number, payload: JobTaskEditRequest): Promise<JobTaskRow> {
     const result = await http.put<CommonResult<JobTaskRow>>(`/admin/monitor/job/${taskId}`, payload);
     return unwrapResult(result.data);
 }
