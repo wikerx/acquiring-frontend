@@ -656,5 +656,6 @@ export * from './transactionAction';
 export * from './transactionListQuery';
 export * from './transactionAnalyticsQuery';
 export { default as ConsoleActionFields } from './components/ConsoleActionFields.vue';
+export { default as MfaVerificationPrompt } from './components/MfaVerificationPrompt.vue';
 export { default as TransactionActionSourceSummary } from './components/TransactionActionSourceSummary.vue';
 export { formatTransactionCardDisplay, formatTransactionCardBin } from './transactionCardDisplay';

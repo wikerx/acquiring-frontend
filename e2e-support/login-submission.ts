@@ -66,14 +66,42 @@ export function loginSubmissionTests(app: 'admin' | 'merchant') {
         await captchaInput(page, app).press('Enter');
         const form = page.locator(app === 'admin' ? 'form.mfa-form' : 'form.merchant-mfa-form');
         await expect(form).toBeVisible();
-        const digits = form.locator('input');
-        for (let i = 0; i < 6; i++) await digits.nth(i).fill(String(i + 1));
+        await fillMfaCode(form, '123456');
         await submitRepeatedly(form);
         await expectCompleted(page, app, state);
         expect(state.loginRequests).toBe(1);
         expect(state.mfaRequests).toBe(1);
         expect(state.captchaRequests).toBe(1);
     });
+
+    test('rejected MFA shows a localized error and allows retry', async ({ page }) => {
+        const state = await setupLogin(page, app, { mfa: true, failFirstMfa: true });
+        await fillCredentials(page, app);
+        await captchaInput(page, app).press('Enter');
+        const form = page.locator(app === 'admin' ? 'form.mfa-form' : 'form.merchant-mfa-form');
+        await expect(form).toBeVisible();
+        const submit = form.locator('button[type="submit"]');
+        await fillMfaCode(form, '111111');
+        await submit.click();
+        await expect(page.getByText('MFA 验证码错误、已使用或已过期。', { exact: true })).toBeVisible();
+        await expect(submit).not.toHaveClass(/is-loading/);
+        await expect(form).toBeVisible();
+        expect(state.mfaRequests).toBe(1);
+        expect(state.authenticated).toBe(false);
+
+        await fillMfaCode(form, '222222');
+        await submit.click();
+        await expectCompleted(page, app, state);
+        expect(state.loginRequests).toBe(1);
+        expect(state.mfaRequests).toBe(2);
+    });
+}
+
+async function fillMfaCode(form: ReturnType<typeof credentialForm>, code: string) {
+    const digits = form.locator('input');
+    for (const [index, digit] of [...code].entries()) {
+        await digits.nth(index).fill(digit);
+    }
 }
 
 async function submitRepeatedly(form: ReturnType<typeof credentialForm>) {
@@ -114,7 +142,11 @@ async function fillCredentials(page: Page, app: 'admin' | 'merchant') {
     await captchaInput(page, app).fill('1234');
 }
 
-async function setupLogin(page: Page, app: 'admin' | 'merchant', options: { failFirst?: boolean; mfa?: boolean } = {}) {
+async function setupLogin(
+    page: Page,
+    app: 'admin' | 'merchant',
+    options: { failFirst?: boolean; mfa?: boolean; failFirstMfa?: boolean } = {},
+) {
     const state = { loginRequests: 0, mfaRequests: 0, captchaRequests: 0, authenticated: false, pageErrors: [] as string[] };
     page.on('pageerror', (error) => state.pageErrors.push(error.message));
     const session = {
@@ -179,6 +211,14 @@ async function setupLogin(page: Page, app: 'admin' | 'merchant', options: { fail
     await page.route(`**/${app}/auth/mfa/verify`, async (route) => {
         state.mfaRequests++;
         await new Promise((resolve) => setTimeout(resolve, 160));
+        if (options.failFirstMfa && state.mfaRequests === 1) {
+            await route.fulfill({
+                status: 200,
+                contentType: 'application/json',
+                body: JSON.stringify({ code: 'F401', message: 'mfa code is invalid' }),
+            });
+            return;
+        }
         state.authenticated = true;
         await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ code: 'T200', data: session }) });
     });

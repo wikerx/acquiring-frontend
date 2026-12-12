@@ -143,17 +143,19 @@
                             </div>
                         </div>
 
+                        <MfaVerificationPrompt
+                            v-else-if="loginStage === 'verify'"
+                            :title="t('login.mfaVerifyTitle')"
+                            :description="t('login.mfaVerifySubtitle')"
+                        />
                         <div v-else class="merchant-mfa-verify">
                             <div class="merchant-mfa-verify__seal">
                                 <el-icon><Lock /></el-icon>
                             </div>
-                            <h3>{{ loginStage === 'locked' ? t('login.mfaLockedTitle') : t('login.mfaVerifyTitle') }}</h3>
+                            <h3>{{ t('login.mfaLockedTitle') }}</h3>
                             <p>
-                                <template v-if="loginStage === 'locked'">
-                                    {{ t('login.mfaLockedSubtitle') }}
-                                    <BaseDateTime v-if="mfaLockedUntil" :value="mfaLockedUntil" />
-                                </template>
-                                <template v-else>{{ t('login.mfaVerifySubtitle') }}</template>
+                                {{ t('login.mfaLockedSubtitle') }}
+                                <BaseDateTime v-if="mfaLockedUntil" :value="mfaLockedUntil" />
                             </p>
                         </div>
 
@@ -196,6 +198,7 @@ import { ArrowLeft, Lock } from '@element-plus/icons-vue';
 import QRCode from 'qrcode';
 import {
     VEXRA_BRAND,
+    MfaVerificationPrompt,
     getSystemBrand,
     resolveFriendlyRequestMessage,
     type AuthLoginResponse,

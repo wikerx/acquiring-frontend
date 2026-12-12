@@ -157,17 +157,19 @@
                             </div>
                         </div>
 
+                        <MfaVerificationPrompt
+                            v-else-if="loginStage === 'verify'"
+                            :title="$t('login.mfaVerifyTitle')"
+                            :description="$t('login.mfaVerifySubtitle')"
+                        />
                         <div v-else class="mfa-verify">
                             <div class="mfa-verify__seal">
                                 <el-icon><Lock /></el-icon>
                             </div>
-                            <h3>{{ loginStage === 'locked' ? $t('login.mfaLockedTitle') : $t('login.mfaVerifyTitle') }}</h3>
+                            <h3>{{ $t('login.mfaLockedTitle') }}</h3>
                             <p>
-                                <template v-if="loginStage === 'locked'">
-                                    {{ $t('login.mfaLockedSubtitle') }}
-                                    <BaseDateTime v-if="mfaLockedUntil" :value="mfaLockedUntil" />
-                                </template>
-                                <template v-else>{{ $t('login.mfaVerifySubtitle') }}</template>
+                                {{ $t('login.mfaLockedSubtitle') }}
+                                <BaseDateTime v-if="mfaLockedUntil" :value="mfaLockedUntil" />
                             </p>
                         </div>
 
@@ -220,6 +222,7 @@ import { ArrowLeft, UserFilled, Lock, Key } from '@element-plus/icons-vue';
 import QRCode from 'qrcode';
 import {
     VEXRA_BRAND,
+    MfaVerificationPrompt,
     getSystemBrand,
     resolveFriendlyRequestMessage,
     type AuthLoginResponse,
@@ -435,6 +438,9 @@ async function handleMfaSubmit() {
             await user.verifyMfa(loginTicket.value, mfaForm.totpCode);
         }
         await finishLogin();
+    } catch (error) {
+        const localeValue = String(locale.value || document.documentElement.lang || navigator.language || 'zh-CN');
+        ElMessage.error(resolveFriendlyRequestMessage(error, localeValue));
     } finally {
         mfaLoading.value = false;
     }
