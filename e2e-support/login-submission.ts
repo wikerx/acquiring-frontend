@@ -74,6 +74,19 @@ export function loginSubmissionTests(app: 'admin' | 'merchant') {
         expect(state.captchaRequests).toBe(1);
     });
 
+    test('first MFA binding sends the ticket in the POST body and finishes login', async ({ page }) => {
+        const state = await setupLogin(page, app, { bindMfa: true });
+        await fillCredentials(page, app);
+        await captchaInput(page, app).press('Enter');
+        const form = page.locator(app === 'admin' ? 'form.mfa-form' : 'form.merchant-mfa-form');
+        await expect(page.getByRole('img', { name: 'MFA 绑定二维码' })).toBeVisible();
+        await fillMfaCode(form, '123456');
+        await form.locator('button[type="submit"]').click();
+        await expectCompleted(page, app, state);
+        expect(state.bindInfoRequests).toBe(1);
+        expect(state.mfaRequests).toBe(1);
+    });
+
     test('rejected MFA shows a localized error and allows retry', async ({ page }) => {
         const state = await setupLogin(page, app, { mfa: true, failFirstMfa: true });
         await fillCredentials(page, app);
@@ -145,9 +158,9 @@ async function fillCredentials(page: Page, app: 'admin' | 'merchant') {
 async function setupLogin(
     page: Page,
     app: 'admin' | 'merchant',
-    options: { failFirst?: boolean; mfa?: boolean; failFirstMfa?: boolean } = {},
+    options: { failFirst?: boolean; mfa?: boolean; failFirstMfa?: boolean; bindMfa?: boolean } = {},
 ) {
-    const state = { loginRequests: 0, mfaRequests: 0, captchaRequests: 0, authenticated: false, pageErrors: [] as string[] };
+    const state = { loginRequests: 0, mfaRequests: 0, bindInfoRequests: 0, captchaRequests: 0, authenticated: false, pageErrors: [] as string[] };
     page.on('pageerror', (error) => state.pageErrors.push(error.message));
     const session = {
         account: { accountId: 1, userId: 1, merchantUserId: 1, merchantId: 'QA_MERCHANT',
@@ -199,12 +212,30 @@ async function setupLogin(
             await route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ code: 'F401', message: 'QA authentication rejected' }) });
             return;
         }
-        if (options.mfa) {
+        if (options.mfa || options.bindMfa) {
             await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ code: 'T200', data: {
-                loginStatus: 'MFA_REQUIRED', mfaRequired: true, mfaChallengeType: 'VERIFY_REQUIRED', loginTicket: 'qa-login-ticket',
+                loginStatus: 'MFA_REQUIRED', mfaRequired: true,
+                mfaChallengeType: options.bindMfa ? 'BIND_REQUIRED' : 'VERIFY_REQUIRED', loginTicket: 'qa-login-ticket',
             } }) });
             return;
         }
+        state.authenticated = true;
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ code: 'T200', data: session }) });
+    });
+    await page.route(`**/${app}/auth/mfa/bind-info*`, async (route) => {
+        state.bindInfoRequests++;
+        const request = route.request();
+        expect(request.method()).toBe('POST');
+        expect(new URL(request.url()).search).toBe('');
+        expect(request.postDataJSON()).toEqual({ loginTicket: 'qa-login-ticket' });
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ code: 'T200', data: {
+            otpauthUri: 'otpauth://totp/QA?secret=JBSWY3DPEHPK3PXP&issuer=QA',
+            accountLabel: 'qa-login-only', issuer: 'QA', digits: 6, periodSeconds: 30,
+        } }) });
+    });
+    await page.route(`**/${app}/auth/mfa/bind-confirm`, async (route) => {
+        state.mfaRequests++;
+        expect(route.request().postDataJSON()).toEqual({ loginTicket: 'qa-login-ticket', totpCode: '123456' });
         state.authenticated = true;
         await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ code: 'T200', data: session }) });
     });

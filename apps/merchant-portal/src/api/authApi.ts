@@ -54,10 +54,9 @@ export async function login(request: LoginRequest): Promise<AuthLoginResponse> {
 }
 
 export async function getMfaBindInfo(loginTicket: string): Promise<AuthMfaBindInfoResponse> {
-    const result = await http.get<CommonResult<AuthMfaBindInfoResponse>>('/merchant/auth/mfa/bind-info', {
-        params: { loginTicket },
-        skipAuth: true,
-    });
+    const result = await http.post<CommonResult<AuthMfaBindInfoResponse>>(
+        '/merchant/auth/mfa/bind-info', { loginTicket }, SKIP_AUTH_CONFIG,
+    );
     return unwrapResult(result.data);
 }
 

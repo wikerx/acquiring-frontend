@@ -64,9 +64,9 @@ export async function loginApi(params: LoginParams): Promise<AuthLoginResponse> 
 }
 
 export async function getMfaBindInfoApi(loginTicket: string): Promise<AuthMfaBindInfoResponse> {
-    const result = await http.get<CommonResult<AuthMfaBindInfoResponse>>(
+    const result = await http.post<CommonResult<AuthMfaBindInfoResponse>>(
         '/admin/auth/mfa/bind-info',
-        { params: { loginTicket } },
+        { loginTicket },
     );
     return unwrapResult(result.data);
 }
