@@ -580,6 +580,22 @@ export function resolveFriendlyRequestMessage(
             'MFA 验证码错误、已使用或已过期。',
             'The MFA code is incorrect, already used, or expired.',
         ],
+        'mfa enrollment approval is required': [
+            '登录需要 MFA。请联系管理员核验身份后启用或重置验证器。',
+            'MFA is required to sign in. Contact your administrator to verify your identity and enable or reset your authenticator.',
+        ],
+        'mfa is mandatory for login': [
+            '登录必须使用 MFA。验证器遗失时请联系管理员重置。',
+            'MFA is required to sign in. Contact your administrator to reset a lost authenticator.',
+        ],
+        'use mfa reset for previously configured authenticators': [
+            '该账号已有验证器配置。请核验身份后使用重置 MFA。',
+            'This account already has an authenticator configuration. Verify the account holder’s identity and use Reset MFA.',
+        ],
+        'mfa enrollment requires another administrator': [
+            '请由其他管理员核验身份后启用 MFA。',
+            'Ask another administrator to verify your identity and enable MFA.',
+        ],
         'account must be enabled with a verified email before password reset': [
             '该账号必须处于启用状态且邮箱已验证，才能发送重置邮件。',
             'The account must be enabled with a verified email before a reset email can be sent.',

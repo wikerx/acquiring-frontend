@@ -143,10 +143,6 @@ export interface AccountResetPasswordPayload {
     locale?: 'zh-CN' | 'en-US';
 }
 
-export interface AccountMfaExemptPayload extends AccountMfaActionPayload {
-    exemptUntil?: string;
-}
-
 export interface AccountMfaStatus {
     accountId: number;
     loginAccount: string;
@@ -368,14 +364,6 @@ export const systemApi = {
     },
     async resetAccountMfa(id: number, payload: AccountMfaActionPayload) {
         const result = await http.post<CommonResult<AccountMfaStatus>>(`/merchant/system/accounts/${id}/mfa/reset`, payload);
-        return unwrapResult(result.data);
-    },
-    async exemptAccountMfa(id: number, payload: AccountMfaExemptPayload) {
-        const result = await http.post<CommonResult<AccountMfaStatus>>(`/merchant/system/accounts/${id}/mfa/exempt`, payload);
-        return unwrapResult(result.data);
-    },
-    async disableAccountMfa(id: number, payload: AccountMfaActionPayload) {
-        const result = await http.post<CommonResult<AccountMfaStatus>>(`/merchant/system/accounts/${id}/mfa/disable`, payload);
         return unwrapResult(result.data);
     },
     async unlockAccountMfa(id: number, payload: AccountMfaActionPayload) {

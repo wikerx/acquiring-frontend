@@ -101,10 +101,6 @@ export interface SysUserMfaActionRequest {
     reason: string;
 }
 
-export interface SysUserMfaExemptRequest extends SysUserMfaActionRequest {
-    exemptUntil?: string;
-}
-
 export interface SysUserMfaStatusResponse {
     accountId: number;
     loginAccount: string;
@@ -249,22 +245,6 @@ export async function requireUserMfa(requestBody: SysUserMfaActionRequest) {
 export async function resetUserMfa(requestBody: SysUserMfaActionRequest) {
     const result = await http.post<CommonResult<SysUserMfaStatusResponse>>(
         '/admin/system/users/mfa/reset',
-        requestBody,
-    );
-    return unwrapResult(result.data);
-}
-
-export async function exemptUserMfa(requestBody: SysUserMfaExemptRequest) {
-    const result = await http.post<CommonResult<SysUserMfaStatusResponse>>(
-        '/admin/system/users/mfa/exempt',
-        requestBody,
-    );
-    return unwrapResult(result.data);
-}
-
-export async function disableUserMfa(requestBody: SysUserMfaActionRequest) {
-    const result = await http.post<CommonResult<SysUserMfaStatusResponse>>(
-        '/admin/system/users/mfa/disable',
         requestBody,
     );
     return unwrapResult(result.data);

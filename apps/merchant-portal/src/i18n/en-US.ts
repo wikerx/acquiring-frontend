@@ -948,9 +948,9 @@ export default {
       mfaUnlockTitle: 'Unlock employee MFA',
       mfaResendTitle: 'Resend MFA binding email',
       mfaRequireTip:
-        'The employee must bind and verify MFA at next login. Existing sessions will be invalidated.',
+        'Verify the employee’s identity and record the approval reference. The employee must enroll in MFA at next sign-in. Existing sessions will expire.',
       mfaResetTip:
-        'The previous authenticator becomes invalid. The employee must bind MFA again at next login.',
+        'Verify the employee’s identity before resetting MFA. The previous authenticator will be revoked and the employee must enroll again at next sign-in.',
       mfaExemptTip:
         'Exemption lowers account protection. Provide approval evidence and an expiry time when possible.',
       mfaDisableTip:
@@ -965,7 +965,7 @@ export default {
       mfaCannotDisableSelf: 'You cannot disable MFA for your own account',
       mfaSelfProtected: 'Current account protected',
       mfaSelfProtectedTip:
-        'You cannot reset, exempt, or disable MFA for the current login account. Use another administrator account.',
+        'Ask another administrator to verify your identity and enable or reset MFA for your account.',
       mfaBindMailOnlyPending:
         'MFA binding email can only be resent to users pending bind or rebind',
       mfaActionFailed: 'MFA operation failed',

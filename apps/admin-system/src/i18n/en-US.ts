@@ -815,9 +815,9 @@ export default {
       mfaUnlockTitle: 'Unlock user MFA',
       mfaResendTitle: 'Resend MFA binding email',
       mfaRequireTip:
-        'The user must bind and verify MFA at next login. Existing sessions will be invalidated.',
+        'Verify the user’s identity and record the approval reference. The user must enroll in MFA at next sign-in. Existing sessions will expire.',
       mfaResetTip:
-        'The previous authenticator becomes invalid. The user must bind MFA again at next login.',
+        'Verify the user’s identity before resetting MFA. The previous authenticator will be revoked and the user must enroll again at next sign-in.',
       mfaExemptTip:
         'Exemption lowers account protection. Provide approval evidence and an expiry time when possible.',
       mfaDisableTip:

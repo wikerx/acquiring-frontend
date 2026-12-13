@@ -64,7 +64,7 @@ export const useUserStore = defineStore('user', {
         },
         async login(params: LoginParams) {
             const result = await loginApi(params);
-            if (result.account) {
+            if (result.account && !result.mfaRequired && result.loginStatus !== 'MFA_REQUIRED') {
                 this.applyLoginResponse(result);
             }
             return result;

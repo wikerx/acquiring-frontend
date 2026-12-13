@@ -66,6 +66,8 @@ export function loginSubmissionTests(app: 'admin' | 'merchant') {
         await captchaInput(page, app).press('Enter');
         const form = page.locator(app === 'admin' ? 'form.mfa-form' : 'form.merchant-mfa-form');
         await expect(form).toBeVisible();
+        await expect(page).toHaveURL(/\/login(?:[?#]|$)/);
+        expect(state.authenticated).toBe(false);
         await fillMfaCode(form, '123456');
         await submitRepeatedly(form);
         await expectCompleted(page, app, state);
@@ -74,17 +76,30 @@ export function loginSubmissionTests(app: 'admin' | 'merchant') {
         expect(state.captchaRequests).toBe(1);
     });
 
-    test('first MFA binding sends the ticket in the POST body and finishes login', async ({ page }) => {
-        const state = await setupLogin(page, app, { bindMfa: true });
+    for (const binding of ['BIND_REQUIRED', 'RESET_BIND_REQUIRED'] as const) {
+        test(`${binding} sends the ticket in the POST body and finishes login`, async ({ page }) => {
+            const state = await setupLogin(page, app, { binding });
+            await fillCredentials(page, app);
+            await captchaInput(page, app).press('Enter');
+            const form = page.locator(app === 'admin' ? 'form.mfa-form' : 'form.merchant-mfa-form');
+            await expect(page.getByRole('img', { name: 'MFA 绑定二维码' })).toBeVisible();
+            await fillMfaCode(form, '123456');
+            await form.locator('button[type="submit"]').click();
+            await expectCompleted(page, app, state);
+            expect(state.bindInfoRequests).toBe(1);
+            expect(state.mfaRequests).toBe(1);
+        });
+    }
+
+    test('legacy MFA enrollment approval is explained on the login page', async ({ page }) => {
+        const state = await setupLogin(page, app, { enrollmentApprovalRequired: true });
         await fillCredentials(page, app);
         await captchaInput(page, app).press('Enter');
-        const form = page.locator(app === 'admin' ? 'form.mfa-form' : 'form.merchant-mfa-form');
-        await expect(page.getByRole('img', { name: 'MFA 绑定二维码' })).toBeVisible();
-        await fillMfaCode(form, '123456');
-        await form.locator('button[type="submit"]').click();
-        await expectCompleted(page, app, state);
-        expect(state.bindInfoRequests).toBe(1);
-        expect(state.mfaRequests).toBe(1);
+        await expect(page.getByText('登录需要 MFA。请联系管理员核验身份后启用或重置验证器。', { exact: true })).toBeVisible();
+        await expect(page).toHaveURL(/\/login(?:[?#]|$)/);
+        await expect.poll(() => state.captchaRequests).toBe(2);
+        expect(state.authenticated).toBe(false);
+        expect(state.bindInfoRequests).toBe(0);
     });
 
     test('rejected MFA shows a localized error and allows retry', async ({ page }) => {
@@ -158,7 +173,13 @@ async function fillCredentials(page: Page, app: 'admin' | 'merchant') {
 async function setupLogin(
     page: Page,
     app: 'admin' | 'merchant',
-    options: { failFirst?: boolean; mfa?: boolean; failFirstMfa?: boolean; bindMfa?: boolean } = {},
+    options: {
+        failFirst?: boolean;
+        mfa?: boolean;
+        failFirstMfa?: boolean;
+        binding?: 'BIND_REQUIRED' | 'RESET_BIND_REQUIRED';
+        enrollmentApprovalRequired?: boolean;
+    } = {},
 ) {
     const state = { loginRequests: 0, mfaRequests: 0, bindInfoRequests: 0, captchaRequests: 0, authenticated: false, pageErrors: [] as string[] };
     page.on('pageerror', (error) => state.pageErrors.push(error.message));
@@ -212,10 +233,18 @@ async function setupLogin(
             await route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ code: 'F401', message: 'QA authentication rejected' }) });
             return;
         }
-        if (options.mfa || options.bindMfa) {
+        if (options.enrollmentApprovalRequired) {
+            await route.fulfill({
+                status: 200,
+                contentType: 'application/json',
+                body: JSON.stringify({ code: 'F403', message: 'mfa enrollment approval is required' }),
+            });
+            return;
+        }
+        if (options.mfa || options.binding) {
             await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ code: 'T200', data: {
                 loginStatus: 'MFA_REQUIRED', mfaRequired: true,
-                mfaChallengeType: options.bindMfa ? 'BIND_REQUIRED' : 'VERIFY_REQUIRED', loginTicket: 'qa-login-ticket',
+                mfaChallengeType: options.binding || 'VERIFY_REQUIRED', loginTicket: 'qa-login-ticket', account: session.account,
             } }) });
             return;
         }

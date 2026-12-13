@@ -84,12 +84,10 @@
                                         <el-dropdown-item v-if="canResetPassword && !row.currentAccount" command="resetPassword" :divided="canEdit || canAssignRole">{{ t('system.account.resetPassword') }}</el-dropdown-item>
                                         <el-dropdown-item v-if="row.currentAccount && canResetPassword" disabled :divided="canEdit || canAssignRole">{{ t('system.account.passwordSelfProtected') }}</el-dropdown-item>
                                         <el-dropdown-item v-if="canEmailVerify" command="emailVerification" :divided="hasPasswordActions || canEdit || canAssignRole">{{ emailVerificationActionText(row) }}</el-dropdown-item>
-                                        <el-dropdown-item v-if="canMfaRequire" command="mfaRequire" :divided="hasPasswordActions || canEdit || canAssignRole">{{ t('system.account.mfaRequire') }}</el-dropdown-item>
+                                        <el-dropdown-item v-if="canRequireAccountMfa(row)" command="mfaRequire" :divided="hasPasswordActions || canEdit || canAssignRole">{{ t('system.account.mfaRequire') }}</el-dropdown-item>
                                         <el-dropdown-item v-if="canMfaReset && !row.currentAccount" command="mfaReset">{{ t('system.account.mfaReset') }}</el-dropdown-item>
                                         <el-dropdown-item v-if="canMfaUnlock" command="mfaUnlock">{{ t('system.account.mfaUnlock') }}</el-dropdown-item>
                                         <el-dropdown-item v-if="canMfaResend" command="mfaResend">{{ t('system.account.mfaResend') }}</el-dropdown-item>
-                                        <el-dropdown-item v-if="canMfaExempt && !row.currentAccount" command="mfaExempt">{{ t('system.account.mfaExempt') }}</el-dropdown-item>
-                                        <el-dropdown-item v-if="canMfaDisable && !row.currentAccount" command="mfaDisable">{{ t('system.account.mfaDisable') }}</el-dropdown-item>
                                         <el-dropdown-item v-if="row.currentAccount && hasSelfProtectedMfaActions" disabled>{{ t('system.account.mfaSelfProtected') }}</el-dropdown-item>
                                         <el-dropdown-item v-if="canChangeStatus" command="status" :divided="hasMfaActions">{{ row.status === 1 ? t('common.disabled') : t('common.enabled') }}</el-dropdown-item>
                                         <el-dropdown-item v-if="canDelete" command="delete" divided>{{ t('common.delete') }}</el-dropdown-item>
@@ -159,9 +157,6 @@
             <el-alert class="mfa-action-alert" :title="mfaActionTip" type="warning" show-icon :closable="false" />
             <el-form ref="mfaActionFormRef" :model="mfaActionForm" :rules="mfaActionRules" label-width="96px">
                 <el-form-item :label="t('system.account.loginAccount')"><el-input :model-value="activeMfaRow?.loginAccount || '-'" disabled /></el-form-item>
-                <el-form-item v-if="mfaActionType === 'exempt'" :label="t('system.account.mfaExemptUntil')" prop="exemptUntil">
-                    <el-date-picker v-model="mfaActionForm.exemptUntil" type="datetime" value-format="YYYY-MM-DDTHH:mm:ss" format="YYYY-MM-DD HH:mm:ss" :placeholder="t('system.account.mfaLongTermExempt')" style="width:100%" />
-                </el-form-item>
                 <el-form-item :label="t('common.remark')" prop="reason">
                     <el-input v-model="mfaActionForm.reason" type="textarea" maxlength="500" show-word-limit :autosize="{ minRows: 3, maxRows: 5 }" :placeholder="t('system.account.mfaReasonPlaceholder')" />
                 </el-form-item>
@@ -202,13 +197,13 @@ const deptTree = ref<DeptItem[]>([]);
 const query = reactive<{ keyword: string; roleId?: number; status?: number }>({ keyword: '' });
 const form = reactive<Partial<AccountItem>>({ status: 1, roleIds: [], deptIds: [], postIds: [] });
 const formRef = ref<FormInstance>();
-type MfaActionType = 'require' | 'reset' | 'exempt' | 'disable' | 'unlock' | 'resend';
+type MfaActionType = 'require' | 'reset' | 'unlock' | 'resend';
 const mfaActionVisible = ref(false);
 const mfaActionSaving = ref(false);
 const mfaActionType = ref<MfaActionType>('require');
 const activeMfaRow = ref<AccountItem | null>(null);
 const mfaActionFormRef = ref<FormInstance>();
-const mfaActionForm = reactive({ reason: '', exemptUntil: '' });
+const mfaActionForm = reactive({ reason: '' });
 const resetPasswordVisible = ref(false);
 const resetPasswordSaving = ref(false);
 const activePasswordRow = ref<AccountItem | null>(null);
@@ -232,17 +227,15 @@ const canChangeStatus = hasPermission('merchant:system:account:status');
 const canAssignRole = hasPermission('merchant:system:account:assignRole');
 const canMfaRequire = hasPermission('merchant:system:account:mfa:require');
 const canMfaReset = hasPermission('merchant:system:account:mfa:reset');
-const canMfaExempt = hasPermission('merchant:system:account:mfa:exempt');
-const canMfaDisable = hasPermission('merchant:system:account:mfa:disable');
 const canMfaUnlock = hasPermission('merchant:system:account:mfa:unlock');
 const canMfaResend = hasPermission('merchant:system:account:mfa:resend');
 const canSaveAccountBase = computed(() => form.accountId ? canEdit : canAdd);
 const formDialogTitle = computed(() => form.accountId ? t('system.account.editEmployee') : t('system.account.addEmployee'));
 const hasPasswordActions = computed(() => canResetPassword);
 const hasAccountMoreActions = computed(() => canChangeStatus || canDelete || canEmailVerify || hasPasswordActions.value);
-const hasMfaActions = computed(() => canMfaRequire || canMfaReset || canMfaExempt || canMfaDisable || canMfaUnlock || canMfaResend);
+const hasMfaActions = computed(() => canMfaRequire || canMfaReset || canMfaUnlock || canMfaResend);
 const hasActionMenu = computed(() => canEdit || canAssignRole || hasAccountMoreActions.value || hasMfaActions.value);
-const hasSelfProtectedMfaActions = computed(() => canMfaReset || canMfaExempt || canMfaDisable);
+const hasSelfProtectedMfaActions = computed(() => canMfaRequire || canMfaReset);
 const mfaActionTitle = computed(() => t(`system.account.${mfaActionTitleKey(mfaActionType.value)}`));
 const mfaActionTip = computed(() => t(`system.account.${mfaActionTipKey(mfaActionType.value)}`));
 const enabledCount = computed(() => rows.value.filter((row) => row.status === 1).length);
@@ -396,8 +389,6 @@ function handleAccountCommand(command: string, row: AccountItem) {
         mfaReset: 'reset',
         mfaUnlock: 'unlock',
         mfaResend: 'resend',
-        mfaExempt: 'exempt',
-        mfaDisable: 'disable',
     };
     const action = actionMap[command];
     if (action) {
@@ -477,15 +468,19 @@ function emailVerificationActionText(row: AccountItem) {
     return t('system.account.sendEmailVerification');
 }
 
+function canRequireAccountMfa(row: AccountItem) {
+    return canMfaRequire && !row.currentAccount && !row.mfaBindTime
+        && !['ENABLED', 'LOCKED', 'RESET_REQUIRED'].includes(row.mfaStatus || '');
+}
+
 function activeSelfProtectedMfaAction(row: AccountItem, action: MfaActionType) {
-    return Boolean(row.currentAccount) && ['reset', 'exempt', 'disable'].includes(action);
+    return Boolean(row.currentAccount) && (action === 'require' || action === 'reset');
 }
 
 function openMfaAction(row: AccountItem, action: MfaActionType) {
     activeMfaRow.value = row;
     mfaActionType.value = action;
     mfaActionForm.reason = '';
-    mfaActionForm.exemptUntil = '';
     mfaActionVisible.value = true;
     nextTick(() => mfaActionFormRef.value?.clearValidate());
 }
@@ -503,10 +498,6 @@ async function submitMfaAction() {
         if (mfaActionType.value === 'reset') await systemApi.resetAccountMfa(id, payload);
         if (mfaActionType.value === 'unlock') await systemApi.unlockAccountMfa(id, payload);
         if (mfaActionType.value === 'resend') await systemApi.resendAccountMfaBindMail(id, payload);
-        if (mfaActionType.value === 'disable') await systemApi.disableAccountMfa(id, payload);
-        if (mfaActionType.value === 'exempt') {
-            await systemApi.exemptAccountMfa(id, { ...payload, exemptUntil: mfaActionForm.exemptUntil || undefined });
-        }
         ElMessage.success(t('common.operationSuccess'));
         mfaActionVisible.value = false;
         await loadData();
@@ -542,8 +533,6 @@ function mfaActionTitleKey(value: MfaActionType) {
     return ({
         require: 'mfaRequireTitle',
         reset: 'mfaResetTitle',
-        exempt: 'mfaExemptTitle',
-        disable: 'mfaDisableTitle',
         unlock: 'mfaUnlockTitle',
         resend: 'mfaResendTitle',
     })[value];
@@ -553,8 +542,6 @@ function mfaActionTipKey(value: MfaActionType) {
     return ({
         require: 'mfaRequireTip',
         reset: 'mfaResetTip',
-        exempt: 'mfaExemptTip',
-        disable: 'mfaDisableTip',
         unlock: 'mfaUnlockTip',
         resend: 'mfaResendTip',
     })[value];
@@ -564,12 +551,8 @@ function resolveMfaActionErrorMessage(error: unknown) {
     const message = error instanceof Error ? error.message : '';
     const key = ({
         '不能重置当前登录账号自己的 MFA': 'mfaCannotResetSelf',
-        '不能豁免当前登录账号自己的 MFA': 'mfaCannotExemptSelf',
-        '不能停用当前登录账号自己的 MFA': 'mfaCannotDisableSelf',
         'MFA 绑定邮件只能对待绑定或需重绑用户重发': 'mfaBindMailOnlyPending',
         'can not reset own mfa': 'mfaCannotResetSelf',
-        'can not exempt own mfa': 'mfaCannotExemptSelf',
-        'can not disable own mfa': 'mfaCannotDisableSelf',
         'mfa bind mail can only resend for pending users': 'mfaBindMailOnlyPending',
     } as Record<string, string>)[message];
     return key ? t(`system.account.${key}`) : (message || t('system.account.mfaActionFailed'));
