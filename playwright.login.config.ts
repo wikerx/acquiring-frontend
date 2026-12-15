@@ -11,10 +11,10 @@ export default defineConfig({
     reporter: 'list',
     use: { trace: 'off', screenshot: 'only-on-failure', video: 'off' },
     projects: [
-        { name: 'admin-desktop', testMatch: 'e2e-admin/admin-login-submission.spec.ts', use: { ...devices['Desktop Chrome'], baseURL: 'http://127.0.0.1:5183' } },
-        { name: 'admin-mobile', testMatch: 'e2e-admin/admin-login-submission.spec.ts', use: { ...devices['Pixel 7'], baseURL: 'http://127.0.0.1:5183' } },
-        { name: 'merchant-desktop', testMatch: 'e2e/merchant-login-submission.spec.ts', use: { ...devices['Desktop Chrome'], baseURL: 'http://127.0.0.1:5184' } },
-        { name: 'merchant-mobile', testMatch: 'e2e/merchant-login-submission.spec.ts', use: { ...devices['Pixel 7'], baseURL: 'http://127.0.0.1:5184' } },
+        { name: 'admin-desktop', testMatch: ['e2e-admin/admin-login-submission.spec.ts', 'e2e-admin/admin-operation-mfa.spec.ts'], use: { ...devices['Desktop Chrome'], baseURL: 'http://127.0.0.1:5183' } },
+        { name: 'admin-mobile', testMatch: ['e2e-admin/admin-login-submission.spec.ts', 'e2e-admin/admin-operation-mfa.spec.ts'], use: { ...devices['Pixel 7'], baseURL: 'http://127.0.0.1:5183' } },
+        { name: 'merchant-desktop', testMatch: ['e2e/merchant-login-submission.spec.ts', 'e2e/merchant-operation-mfa.spec.ts'], use: { ...devices['Desktop Chrome'], baseURL: 'http://127.0.0.1:5184' } },
+        { name: 'merchant-mobile', testMatch: ['e2e/merchant-login-submission.spec.ts', 'e2e/merchant-operation-mfa.spec.ts'], use: { ...devices['Pixel 7'], baseURL: 'http://127.0.0.1:5184' } },
     ],
     webServer: [
         {

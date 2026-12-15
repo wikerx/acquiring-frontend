@@ -1,3 +1,4 @@
+import { cancelOperationMfa } from '@acquiring/shared';
 import { defineStore } from 'pinia';
 import type { AuthLoginResponse, AuthSession } from '@acquiring/shared';
 import {
@@ -71,6 +72,7 @@ export const useAuthStore = defineStore('merchantAuth', {
             return permissions.includes('*:*:*') || permissions.includes(permissionCode);
         },
         clearSession() {
+            cancelOperationMfa();
             this.session = null;
             this.hydrated = false;
             localStorage.removeItem(LEGACY_STORAGE_KEY);

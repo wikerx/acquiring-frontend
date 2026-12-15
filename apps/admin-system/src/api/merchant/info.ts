@@ -363,7 +363,7 @@ export interface MerchantKeyBundle {
     keys: MerchantKeyMaterial[];
 }
 
-export type OpenApiKeyType = 'JWT_KEY' | 'PLATFORM_PUBLIC_KEY' | 'PLATFORM_PRIVATE_KEY' | 'MERCHANT_RESPONSE_PUBLIC_KEY' | 'MERCHANT_RESPONSE_PRIVATE_KEY' | 'MERCHANT_CONFIG' | 'MERCHANT_CONFIG_TEXT' | 'SDK_KIT';
+export type OpenApiKeyType = 'JWT_KEY' | 'PLATFORM_PUBLIC_KEY' | 'MERCHANT_RESPONSE_PUBLIC_KEY' | 'MERCHANT_RESPONSE_PRIVATE_KEY' | 'MERCHANT_CONFIG' | 'MERCHANT_CONFIG_TEXT' | 'SDK_KIT';
 export type OpenApiKeyExportFormat = 'TEXT' | 'TXT' | 'PEM' | 'PROPERTIES' | 'ZIP';
 
 export interface OpenApiKeyCopyResponse {
@@ -595,6 +595,13 @@ export async function downloadOpenApiKeyMaterial(merchantId: string, keyType: Op
         params: { keyType, format },
         fileName: `${merchantId}-openapi-material`,
     });
+}
+
+export async function setOpenApiKeyStatus(merchantId: string, keyType: OpenApiKeyType, enabled: boolean) {
+    const result = await http.post<CommonResult<void>>(
+        `/admin/openapi/merchant-keys/${encodeURIComponent(merchantId)}/status`, undefined, { params: { keyType, enabled } },
+    );
+    return unwrapResult(result.data);
 }
 
 export async function getOpenApiKeyMaterialLogs(merchantId: string, pageNo = 1, pageSize = 10) {

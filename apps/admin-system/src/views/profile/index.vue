@@ -91,10 +91,9 @@ import { Calendar, CollectionTag, Iphone, Message, OfficeBuilding, User, UserFil
 import { useI18n } from 'vue-i18n';
 import { useUserStore } from '@/store/modules/user';
 import { changePasswordApi, updateProfileApi } from '@/api/auth';
-import { PrivateImage, ImagePicker, BusinessResultError, userFacingErrorMessage } from '@acquiring/shared';
+import { VerificationCodeInput, PrivateImage, ImagePicker, BusinessResultError, userFacingErrorMessage } from '@acquiring/shared';
 import BaseDateTime from '@/components/BaseDateTime/index.vue';
 import { loadAvatar, saveAvatar } from '@/api/auth';
-import VerificationCodeInput from '@/components/VerificationCodeInput/index.vue';
 
 const router = useRouter();
 const userStore = useUserStore();

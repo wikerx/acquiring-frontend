@@ -134,9 +134,8 @@ import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus';
 import { ArrowLeft, CircleCheck, Key, Lock, Message, OfficeBuilding, RefreshRight, UserFilled, Warning } from '@element-plus/icons-vue';
-import { getSystemBrand, resolveFriendlyRequestMessage, type PasswordResetVerifyResponse } from '@acquiring/shared';
+import { VerificationCodeInput, getSystemBrand, resolveFriendlyRequestMessage, type PasswordResetVerifyResponse } from '@acquiring/shared';
 import LanguageSwitch from '@/components/LanguageSwitch.vue';
-import VerificationCodeInput from '@/components/VerificationCodeInput/index.vue';
 import {
     confirmPasswordReset,
     requestPasswordReset,

@@ -88,9 +88,8 @@ import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus';
 import { ArrowLeft, CircleCheck, Lock, Message, Warning } from '@element-plus/icons-vue';
-import { getSystemBrand, resolveFriendlyRequestMessage } from '@acquiring/shared';
+import { VerificationCodeInput, getSystemBrand, resolveFriendlyRequestMessage } from '@acquiring/shared';
 import LanguageSwitch from '@/components/LanguageSwitch.vue';
-import VerificationCodeInput from '@/components/VerificationCodeInput/index.vue';
 import { completeAccountActivation, verifyAccountEmail } from '@/api/authApi';
 
 type VerificationStage = 'code' | 'password' | 'success' | 'invalid';

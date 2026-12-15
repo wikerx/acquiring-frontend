@@ -1,10 +1,12 @@
 <template>
   <el-config-provider :locale="elLocale">
     <RouterView />
+    <OperationMfaDialog />
   </el-config-provider>
 </template>
 
 <script setup lang="ts">
+  import { OperationMfaDialog } from '@acquiring/shared';
   import { computed, watch } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { useRoute } from 'vue-router';

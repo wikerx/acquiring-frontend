@@ -63,6 +63,10 @@ export const openapiKeysApi = {
         const result = await http.get<CommonResult<OpenApiMerchantKeyMaterial>>('/merchant/openapi/keys');
         return unwrapResult(result.data);
     },
+    async view(keyType: OpenApiKeyType) {
+        const result = await http.post<CommonResult<OpenApiKeyCopyResponse>>('/merchant/openapi/keys/view', { keyType, exportFormat: 'TEXT' });
+        return unwrapResult(result.data);
+    },
     async copy(keyType: OpenApiKeyType, exportFormat: OpenApiKeyExportFormat = 'TEXT') {
         const result = await http.post<CommonResult<OpenApiKeyCopyResponse>>('/merchant/openapi/keys/copy', { keyType, exportFormat });
         return unwrapResult(result.data);
@@ -72,6 +76,10 @@ export const openapiKeysApi = {
             params: { keyType, format },
             fileName: 'merchant-openapi-material',
         });
+    },
+    async setStatus(keyType: OpenApiKeyType, enabled: boolean) {
+        const result = await http.post<CommonResult<void>>('/merchant/openapi/keys/status', undefined, { params: { keyType, enabled } });
+        return unwrapResult(result.data);
     },
     async rotate(keyType: OpenApiKeyType) {
         const result = await http.post<CommonResult<OpenApiMerchantKeyMaterial>>('/merchant/openapi/keys/rotate', { keyType });

@@ -357,30 +357,35 @@
           <el-button
             v-if="canDownloadPrivateMaterial"
             type="primary"
+            :disabled="!canExportIntegrationMaterial"
             :icon="Key"
             @click="downloadMaterial('SDK_KIT', 'ZIP')"
             >{{ $t('merchant.info.downloadKit') }}</el-button
           >
           <el-button
             v-if="canDownloadPrivateMaterial"
+            :disabled="!canExportIntegrationMaterial"
             :icon="Key"
             @click="downloadMaterial('MERCHANT_CONFIG', 'PROPERTIES')"
             >{{ $t('merchant.info.downloadConfig') }}</el-button
           >
           <el-button
             v-if="canCopyPrivateMaterial"
+            :disabled="!canExportIntegrationMaterial"
             :icon="Key"
             @click="copyMaterial('MERCHANT_CONFIG')"
             >{{ $t('merchant.info.copyConfig') }}</el-button
           >
           <el-button
             v-if="canDownloadPrivateMaterial"
+            :disabled="!canExportIntegrationMaterial"
             :icon="Key"
             @click="downloadMaterial('MERCHANT_CONFIG_TEXT', 'PROPERTIES')"
             >{{ $t('merchant.info.downloadTextConfig') }}</el-button
           >
           <el-button
             v-if="canCopyPrivateMaterial"
+            :disabled="!canExportIntegrationMaterial"
             :icon="Key"
             @click="copyMaterial('MERCHANT_CONFIG_TEXT')"
             >{{ $t('merchant.info.copyTextConfig') }}</el-button
@@ -389,7 +394,7 @@
             type="primary"
             :icon="Key"
             @click="provisionMaterial"
-            v-hasPermi="'merchant:material:view'"
+            v-if="canInitialize"
             >{{ $t('merchant.info.provision') }}</el-button
           >
           <el-button :icon="Refresh" @click="rotateJwt" v-hasPermi="'merchant:key:rotate'">{{
@@ -405,7 +410,7 @@
             :icon="Refresh"
             @click="rotateResponse"
             v-hasPermi="'merchant:response-key:update'"
-            >{{ $t('merchant.info.rotateResponse') }}</el-button
+            >{{ responseAction }}</el-button
           >
         </div>
         <el-divider />
@@ -418,26 +423,36 @@
               </div>
               <div class="secret-preview__actions">
                 <el-button
-                  v-if="canCopyMaterial"
+                  v-if="canCopyPrivateMaterial"
                   size="small"
+                  :disabled="!jwtAvailable"
                   :loading="isMaterialActionLoading('view', 'JWT_KEY')"
                   @click="viewMaterial('JWT_KEY')"
                   >{{ $t('merchant.info.viewSecret') }}</el-button
                 >
                 <el-button
-                  v-if="canCopyMaterial"
+                  v-if="canCopyPrivateMaterial"
                   size="small"
+                  :disabled="!jwtAvailable"
                   :loading="isMaterialActionLoading('copy', 'JWT_KEY')"
                   @click="copyMaterial('JWT_KEY')"
                   >{{ $t('merchant.info.copy') }}</el-button
                 >
                 <el-button
-                  v-if="canDownloadMaterial"
+                  v-if="canDownloadPrivateMaterial"
                   size="small"
+                  :disabled="!jwtAvailable"
                   :loading="isMaterialActionLoading('download', 'JWT_KEY')"
                   @click="downloadMaterial('JWT_KEY', 'TXT')"
                   >{{ $t('merchant.info.download') }}</el-button
                 >
+                <el-button
+                  v-if="materialSummary?.jwtKeyStatus === 'ENABLED' || materialSummary?.jwtKeyStatus === 'DISABLED'"
+                  v-hasPermi="'merchant:key:rotate'"
+                  size="small"
+                  :loading="isMaterialActionLoading('status', 'JWT_KEY')"
+                  @click="changeKeyStatus('JWT_KEY', materialSummary.jwtKeyStatus !== 'ENABLED')"
+                >{{ $t(materialSummary.jwtKeyStatus === 'ENABLED' ? 'merchant.info.disableKey' : 'merchant.info.enableKey') }}</el-button>
               </div>
             </div>
             <el-descriptions :column="1" border size="small">
@@ -460,29 +475,40 @@
               </div>
               <div class="secret-preview__actions">
                 <el-button
+                  v-if="canCopyMaterial"
                   size="small"
                   :loading="isMaterialActionLoading('view', 'PLATFORM_PUBLIC_KEY')"
                   @click="viewMaterial('PLATFORM_PUBLIC_KEY')"
                   >{{ $t('merchant.info.viewSecret') }}</el-button
                 >
                 <el-button
+                  v-if="canCopyMaterial"
                   size="small"
                   :loading="isMaterialActionLoading('copy', 'PLATFORM_PUBLIC_KEY')"
                   @click="copyMaterial('PLATFORM_PUBLIC_KEY')"
                   >{{ $t('merchant.info.copy') }}</el-button
                 >
                 <el-button
+                  v-if="canDownloadMaterial"
                   size="small"
                   :loading="isMaterialActionLoading('download', 'PLATFORM_PUBLIC_KEY')"
                   @click="downloadMaterial('PLATFORM_PUBLIC_KEY', 'PEM')"
                   >PEM</el-button
                 >
                 <el-button
+                  v-if="canDownloadMaterial"
                   size="small"
                   :loading="isMaterialActionLoading('download', 'PLATFORM_PUBLIC_KEY')"
                   @click="downloadMaterial('PLATFORM_PUBLIC_KEY', 'TXT')"
                   >TXT</el-button
                 >
+                <el-button
+                  v-if="materialSummary?.platformPayloadKeyStatus === 'ENABLED' || materialSummary?.platformPayloadKeyStatus === 'DISABLED'"
+                  v-hasPermi="'merchant:platform-payload-key:rotate'"
+                  size="small"
+                  :loading="isMaterialActionLoading('status', 'PLATFORM_PUBLIC_KEY')"
+                  @click="changeKeyStatus('PLATFORM_PUBLIC_KEY', materialSummary.platformPayloadKeyStatus !== 'ENABLED')"
+                >{{ $t(materialSummary.platformPayloadKeyStatus === 'ENABLED' ? 'merchant.info.disableKey' : 'merchant.info.enableKey') }}</el-button>
               </div>
             </div>
             <el-descriptions :column="1" border size="small">
@@ -503,45 +529,6 @@
               }}</el-descriptions-item>
             </el-descriptions>
           </div>
-          <div v-if="canDownloadPrivateMaterial" class="secret-preview">
-            <div class="secret-preview__header">
-              <div>
-                <strong>platformPrivateKeyPkcs8Base64</strong>
-                <p>{{ $t('merchant.info.platformPrivateKeyHelp') }}</p>
-              </div>
-              <div class="secret-preview__actions">
-                <el-button
-                  size="small"
-                  :loading="isMaterialActionLoading('view', 'PLATFORM_PRIVATE_KEY')"
-                  @click="viewMaterial('PLATFORM_PRIVATE_KEY')"
-                  >{{ $t('merchant.info.viewSecret') }}</el-button
-                >
-                <el-button
-                  size="small"
-                  :loading="isMaterialActionLoading('copy', 'PLATFORM_PRIVATE_KEY')"
-                  @click="copyMaterial('PLATFORM_PRIVATE_KEY')"
-                  >{{ $t('merchant.info.copy') }}</el-button
-                >
-                <el-button
-                  size="small"
-                  :loading="isMaterialActionLoading('download', 'PLATFORM_PRIVATE_KEY')"
-                  @click="downloadMaterial('PLATFORM_PRIVATE_KEY', 'PEM')"
-                  >PEM</el-button
-                >
-                <el-button
-                  size="small"
-                  :loading="isMaterialActionLoading('download', 'PLATFORM_PRIVATE_KEY')"
-                  @click="downloadMaterial('PLATFORM_PRIVATE_KEY', 'TXT')"
-                  >TXT</el-button
-                >
-              </div>
-            </div>
-            <el-alert
-              type="warning"
-              :closable="false"
-              :title="$t('merchant.info.privateMaterialWarning')"
-            />
-          </div>
           <div class="secret-preview">
             <div class="secret-preview__header">
               <div>
@@ -550,29 +537,40 @@
               </div>
               <div class="secret-preview__actions">
                 <el-button
+                  v-if="canCopyMaterial"
                   size="small"
                   :loading="isMaterialActionLoading('view', 'MERCHANT_RESPONSE_PUBLIC_KEY')"
                   @click="viewMaterial('MERCHANT_RESPONSE_PUBLIC_KEY')"
                   >{{ $t('merchant.info.viewSecret') }}</el-button
                 >
                 <el-button
+                  v-if="canCopyMaterial"
                   size="small"
                   :loading="isMaterialActionLoading('copy', 'MERCHANT_RESPONSE_PUBLIC_KEY')"
                   @click="copyMaterial('MERCHANT_RESPONSE_PUBLIC_KEY')"
                   >{{ $t('merchant.info.copy') }}</el-button
                 >
                 <el-button
+                  v-if="canDownloadMaterial"
                   size="small"
                   :loading="isMaterialActionLoading('download', 'MERCHANT_RESPONSE_PUBLIC_KEY')"
                   @click="downloadMaterial('MERCHANT_RESPONSE_PUBLIC_KEY', 'PEM')"
                   >PEM</el-button
                 >
                 <el-button
+                  v-if="canDownloadMaterial"
                   size="small"
                   :loading="isMaterialActionLoading('download', 'MERCHANT_RESPONSE_PUBLIC_KEY')"
                   @click="downloadMaterial('MERCHANT_RESPONSE_PUBLIC_KEY', 'TXT')"
                   >TXT</el-button
                 >
+                <el-button
+                  v-if="materialSummary?.merchantResponseKeyStatus === 'ENABLED' || materialSummary?.merchantResponseKeyStatus === 'DISABLED'"
+                  v-hasPermi="'merchant:response-key:update'"
+                  size="small"
+                  :loading="isMaterialActionLoading('status', 'MERCHANT_RESPONSE_PRIVATE_KEY')"
+                  @click="changeKeyStatus('MERCHANT_RESPONSE_PRIVATE_KEY', materialSummary.merchantResponseKeyStatus !== 'ENABLED')"
+                >{{ $t(materialSummary.merchantResponseKeyStatus === 'ENABLED' ? 'merchant.info.disableKey' : 'merchant.info.enableKey') }}</el-button>
               </div>
             </div>
             <el-descriptions :column="1" border size="small">
@@ -594,7 +592,7 @@
             </el-descriptions>
           </div>
           <div
-            v-if="canDownloadPrivateMaterial && responsePrivateKeyAvailable"
+            v-if="(canCopyPrivateMaterial || canDownloadPrivateMaterial) && responsePrivateKeyAvailable"
             class="secret-preview"
           >
             <div class="secret-preview__header">
@@ -604,24 +602,28 @@
               </div>
               <div class="secret-preview__actions">
                 <el-button
+                  v-if="canCopyPrivateMaterial"
                   size="small"
                   :loading="isMaterialActionLoading('view', 'MERCHANT_RESPONSE_PRIVATE_KEY')"
                   @click="viewMaterial('MERCHANT_RESPONSE_PRIVATE_KEY')"
                   >{{ $t('merchant.info.viewSecret') }}</el-button
                 >
                 <el-button
+                  v-if="canCopyPrivateMaterial"
                   size="small"
                   :loading="isMaterialActionLoading('copy', 'MERCHANT_RESPONSE_PRIVATE_KEY')"
                   @click="copyMaterial('MERCHANT_RESPONSE_PRIVATE_KEY')"
                   >{{ $t('merchant.info.copy') }}</el-button
                 >
                 <el-button
+                  v-if="canDownloadPrivateMaterial"
                   size="small"
                   :loading="isMaterialActionLoading('download', 'MERCHANT_RESPONSE_PRIVATE_KEY')"
                   @click="downloadMaterial('MERCHANT_RESPONSE_PRIVATE_KEY', 'PEM')"
                   >PEM</el-button
                 >
                 <el-button
+                  v-if="canDownloadPrivateMaterial"
                   size="small"
                   :loading="isMaterialActionLoading('download', 'MERCHANT_RESPONSE_PRIVATE_KEY')"
                   @click="downloadMaterial('MERCHANT_RESPONSE_PRIVATE_KEY', 'TXT')"
@@ -635,15 +637,15 @@
               :title="$t('merchant.info.privateMaterialWarning')"
             />
           </div>
-          <div v-else-if="canDownloadPrivateMaterial" class="secret-preview">
+          <div v-else-if="canDownloadPrivateMaterial || canCopyPrivateMaterial" class="secret-preview">
             <div class="secret-preview__header">
               <div>
                 <strong>merchantResponsePrivateKeyPkcs8Base64</strong>
                 <p>{{ $t('merchant.info.responsePrivateKeyHelp') }}</p>
               </div>
               <div class="secret-preview__actions">
-                <el-button size="small" type="warning" @click="rotateResponse">{{
-                  $t('merchant.info.rotateResponse')
+                <el-button v-hasPermi="'merchant:response-key:update'" size="small" type="warning" @click="rotateResponse">{{
+                  responseAction
                 }}</el-button>
               </div>
             </div>
@@ -809,21 +811,21 @@
                 </div>
                 <div class="secret-preview__actions">
                   <el-button
-                    v-if="canCopyMaterial"
+                    v-if="canCopyPrivateMaterial"
                     size="small"
                     :loading="isMaterialActionLoading('view', materialKeyType(item))"
                     @click="viewMaterial(materialKeyType(item)!)"
                     >{{ $t('merchant.info.viewSecret') }}</el-button
                   >
                   <el-button
-                    v-if="canCopyMaterial"
+                    v-if="canCopyPrivateMaterial"
                     size="small"
                     :loading="isMaterialActionLoading('copy', materialKeyType(item))"
                     @click="copyMaterial(materialKeyType(item)!)"
                     >{{ $t('merchant.info.copy') }}</el-button
                   >
                   <el-button
-                    v-if="canDownloadMaterial"
+                    v-if="canDownloadPrivateMaterial"
                     size="small"
                     :loading="isMaterialActionLoading('download', materialKeyType(item))"
                     @click="downloadMaterial(materialKeyType(item)!, 'TXT')"
@@ -843,8 +845,8 @@
             >
               <div class="secret-preview__header compact">
                 <div>
-                  <strong>{{ privateKeyTitle(item) }}</strong>
-                  <p>{{ privateKeyHelp(item) }}</p>
+                  <strong>merchantResponsePrivateKeyPkcs8Base64</strong>
+                  <p>{{ $t('merchant.info.responsePrivateKeyHelp') }}</p>
                 </div>
                 <div class="secret-preview__actions">
                   <el-button
@@ -891,24 +893,28 @@
                 </div>
                 <div class="secret-preview__actions">
                   <el-button
+                    v-if="canCopyMaterial"
                     size="small"
                     :loading="isMaterialActionLoading('view', publicMaterialKeyType(item))"
                     @click="viewMaterial(publicMaterialKeyType(item)!)"
                     >{{ $t('merchant.info.viewSecret') }}</el-button
                   >
                   <el-button
+                    v-if="canCopyMaterial"
                     size="small"
                     :loading="isMaterialActionLoading('copy', publicMaterialKeyType(item))"
                     @click="copyMaterial(publicMaterialKeyType(item)!)"
                     >{{ $t('merchant.info.copy') }}</el-button
                   >
                   <el-button
+                    v-if="canDownloadMaterial"
                     size="small"
                     :loading="isMaterialActionLoading('download', publicMaterialKeyType(item))"
                     @click="downloadMaterial(publicMaterialKeyType(item)!, 'PEM')"
                     >PEM</el-button
                   >
                   <el-button
+                    v-if="canDownloadMaterial"
                     size="small"
                     :loading="isMaterialActionLoading('download', publicMaterialKeyType(item))"
                     @click="downloadMaterial(publicMaterialKeyType(item)!, 'TXT')"
@@ -950,6 +956,7 @@
         <el-form-item label="merchantResponsePublicKeyX509Base64">
           <el-input v-model="responseKeyForm.publicKeyX509Base64" type="textarea" :rows="6" />
         </el-form-item>
+        <el-alert type="warning" :closable="false" :title="$t('merchant.info.responseSelfCustody')" />
         <el-form-item label="merchantResponsePrivateKeyPkcs8Base64">
           <el-input v-model="responseKeyForm.privateKeyPkcs8Base64" type="textarea" :rows="8" />
         </el-form-item>
@@ -995,7 +1002,8 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, onMounted, reactive, ref } from 'vue';
+  import { computed, onMounted, reactive, ref, watch, onDeactivated } from 'vue';
+  import { integrationMaterialName, showOperationMerchant, useMaterialPreview } from '@acquiring/shared';
   import { ElMessage, ElMessageBox } from 'element-plus';
   import {
     Connection,
@@ -1041,6 +1049,7 @@
     submitMerchantReview,
     updateMerchant,
     updateMerchantResponseKey,
+    setOpenApiKeyStatus,
     uploadMerchantDocument,
     type MerchantDocument,
     type MerchantKeyBundle,
@@ -1049,7 +1058,6 @@
     type MerchantFormOptions,
     type MerchantReviewRequest,
     type MerchantSaveRequest,
-    type MerchantSecurityMaterial,
     type MerchantKeySummary,
     type OpenApiKeyMaterialSummary,
     type OpenApiKeyOperationLog,
@@ -1099,10 +1107,9 @@
   const documentBusyId = ref<string>();
   const materialVisible = ref(false);
   const currentMerchant = ref<MerchantInfo>();
-  const material = ref<MerchantSecurityMaterial>();
   const materialSummary = ref<OpenApiKeyMaterialSummary>();
-  const viewedMaterial = reactive({ name: '', content: '' });
-  const viewedMaterialVisible = ref(false);
+  const preview = useMaterialPreview<OpenApiKeyType>();
+  const { visible: viewedMaterialVisible, value: viewedMaterial } = preview;
   const materialActionLoading = reactive<Record<string, boolean>>({});
   const materialLogs = ref<OpenApiKeyOperationLog[]>([]);
   const materialLogsLoading = ref(false);
@@ -1137,7 +1144,41 @@
   const responsePrivateKeyAvailable = computed(
     () => materialSummary.value?.merchantResponsePrivateKeyAvailable === true,
   );
+  const jwtAvailable = computed(() => materialSummary.value?.jwtKeyStatus === 'ENABLED');
+  const canExportIntegrationMaterial = computed(() =>
+    jwtAvailable.value && responsePrivateKeyAvailable.value &&
+    ['ENABLED', 'DISABLED'].includes(materialSummary.value?.platformPayloadKeyStatus ?? ''),
+  );
+  // 历史记录按生效时间倒序。交付接口只取首个启用版本，其他行仅展示摘要。
+  const currentJwt = computed(() =>
+    keyBundle.value?.keys.find((item) => item.keyType === 'MERCHANT_JWT' && item.enabled === 1),
+  );
+  const responseAction = computed(() => materialSummary.value?.merchantResponseKeyStatus === 'NOT_CONFIGURED'
+    ? t('merchant.info.generateResponse') : t('merchant.info.rotateResponse'));
   const statusChangingId = ref<string>();
+  const canInitialize = computed(() => ['merchant:key:rotate', 'merchant:platform-payload-key:rotate',
+    'merchant:response-key:update'].every((code) => userStore.hasPermission(code))
+    && materialSummary.value?.jwtKeyStatus === 'NOT_CONFIGURED'
+    && materialSummary.value?.platformPayloadKeyStatus === 'NOT_CONFIGURED'
+    && materialSummary.value?.merchantResponseKeyStatus === 'NOT_CONFIGURED');
+
+  function clearKeyDialogs() {
+    preview.leave();
+    responseKeyVisible.value = false;
+    responseKeyForm.privateKeyPkcs8Base64 = '';
+    responseKeyForm.publicKeyX509Base64 = '';
+  }
+  watch(responseKeyVisible, (open) => {
+    if (!open) {
+      responseKeyForm.privateKeyPkcs8Base64 = '';
+      responseKeyForm.publicKeyX509Base64 = '';
+    }
+  }, { flush: 'sync' });
+  watch([materialVisible, keysVisible], ([open, keys], [wasOpen, wasKeys]) => {
+    if ((!open && wasOpen) || (!keys && wasKeys)) clearKeyDialogs();
+  }, { flush: 'sync' });
+  watch(() => userStore.account?.accountId, clearKeyDialogs, { flush: 'sync' });
+  onDeactivated(clearKeyDialogs);
 
   onMounted(() => {
     const linkedMerchantId =
@@ -1444,11 +1485,9 @@
 
   function openMaterial(row: MerchantInfo) {
     currentMerchant.value = row;
-    material.value = undefined;
     materialSummary.value = undefined;
-    viewedMaterial.name = '';
-    viewedMaterial.content = '';
-    viewedMaterialVisible.value = false;
+    preview.clear();
+    showOperationMerchant(row);
     materialLogs.value = [];
     materialLogTotal.value = 0;
     materialLogPage.value = 1;
@@ -1462,7 +1501,9 @@
   async function loadMaterialSummary() {
     if (!currentMerchant.value) return;
     try {
-      materialSummary.value = await getOpenApiKeyMaterialSummary(currentMerchant.value.merchantId);
+      const id = currentMerchant.value.merchantId;
+      const result = await getOpenApiKeyMaterialSummary(id);
+      if (materialVisible.value && currentMerchant.value?.merchantId === id) materialSummary.value = result;
     } catch (error: any) {
       ElMessage.error(error?.message || t('common.loadFailed'));
     }
@@ -1553,85 +1594,70 @@
     void changeStatus(row, command === 'freeze' ? 2 : 1);
   }
 
-  async function provisionMaterial() {
-    if (!currentMerchant.value) return;
-    if (!(await confirmSecretAction(t('merchant.info.provision')))) return;
+  async function changeMaterial(action: string, execute: (id: string) => Promise<unknown>) {
+    const id = currentMerchant.value?.merchantId;
+    if (!id || !(await confirmSecretAction(action))) return;
+    if (!materialVisible.value || currentMerchant.value?.merchantId !== id) return;
     try {
-      material.value = await provisionSecurityMaterial(currentMerchant.value.merchantId);
+      preview.clear();
+      await execute(id);
       ElMessage.success(t('common.success'));
-      loadData();
-      loadMaterialSummary();
-      loadMaterialLogs();
-    } catch (error: unknown) {
-      showSecretActionError(error);
-    }
-  }
-  async function rotateJwt() {
-    if (!currentMerchant.value) return;
-    if (!(await confirmSecretAction(t('merchant.info.rotateJwt')))) return;
-    try {
-      material.value = await rotateJwtKey(currentMerchant.value.merchantId);
-      ElMessage.success(t('common.success'));
-      loadData();
-      loadMaterialSummary();
-      loadMaterialLogs();
-    } catch (error: unknown) {
-      showSecretActionError(error);
-    }
-  }
-  async function rotatePlatform() {
-    if (!currentMerchant.value) return;
-    if (!(await confirmSecretAction(t('merchant.info.rotatePlatform')))) return;
-    try {
-      material.value = await rotatePlatformPayloadKey(currentMerchant.value.merchantId);
-      ElMessage.success(t('common.success'));
-      loadData();
-      loadMaterialSummary();
-      loadMaterialLogs();
-    } catch (error: unknown) {
-      showSecretActionError(error);
-    }
-  }
-  async function rotateResponse() {
-    if (!currentMerchant.value) return;
-    if (!(await confirmSecretAction(t('merchant.info.rotateResponse')))) return;
-    try {
-      material.value = await rotateMerchantResponseKey(currentMerchant.value.merchantId);
-      ElMessage.success(t('common.success'));
-      loadData();
-      loadMaterialSummary();
-      loadMaterialLogs();
+      await Promise.all([loadData(), loadMaterialSummary(), loadMaterialLogs()]);
     } catch (error: unknown) {
       showSecretActionError(error);
     }
   }
 
+  function provisionMaterial() {
+    return changeMaterial(t('merchant.info.provision'), provisionSecurityMaterial);
+  }
+
+  function rotateJwt() {
+    return changeMaterial(t('merchant.info.rotateJwt'), rotateJwtKey);
+  }
+
+  function rotatePlatform() {
+    return changeMaterial(t('merchant.info.rotatePlatform'), rotatePlatformPayloadKey);
+  }
+
+  function rotateResponse() {
+    return changeMaterial(responseAction.value, rotateMerchantResponseKey);
+  }
+
+  let logRequest = 0;
   async function loadMaterialLogs() {
     if (!currentMerchant.value || !canViewMaterialLogs) return;
+    const id = currentMerchant.value.merchantId;
+    const request = ++logRequest;
     materialLogsLoading.value = true;
     try {
       const result = await getOpenApiKeyMaterialLogs(
-        currentMerchant.value.merchantId,
+        id,
         materialLogPage.value,
         materialLogPageSize.value,
       );
+      if (request !== logRequest || !materialVisible.value || currentMerchant.value?.merchantId !== id) return;
       materialLogs.value = result.records;
       materialLogTotal.value = result.total;
     } catch (error: any) {
+      if (request !== logRequest) return;
       materialLogs.value = [];
       materialLogTotal.value = 0;
       ElMessage.error(error?.message || t('common.loadFailed'));
     } finally {
-      materialLogsLoading.value = false;
+      if (request === logRequest) materialLogsLoading.value = false;
     }
   }
 
   async function openKeys(row: MerchantInfo) {
     currentMerchant.value = row;
+    preview.clear();
+    showOperationMerchant(row);
     keysVisible.value = true;
     keyBundle.value = undefined;
     try {
-      keyBundle.value = await getMerchantKeys(row.merchantId);
+      const result = await getMerchantKeys(row.merchantId);
+      if (keysVisible.value && currentMerchant.value?.merchantId === row.merchantId) keyBundle.value = result;
     } catch (error: any) {
       ElMessage.error(error?.message || t('common.saveFailed'));
     }
@@ -1642,31 +1668,35 @@
       (item) => item.keyType === 'MERCHANT_RESPONSE_PAYLOAD_RSA',
     );
     responseKeyForm.publicKeyX509Base64 = responseKey?.publicKeyX509Base64 || '';
-    responseKeyForm.privateKeyPkcs8Base64 = responseKey?.privateKeyPkcs8Base64 || '';
+    responseKeyForm.privateKeyPkcs8Base64 = '';
     responseKeyVisible.value = true;
   }
 
   async function submitResponseKey() {
     if (!keyBundle.value) return;
     try {
+      const id = keyBundle.value.merchantId;
       await updateMerchantResponseKey(
-        keyBundle.value.merchantId,
+        id,
         responseKeyForm.publicKeyX509Base64,
         responseKeyForm.privateKeyPkcs8Base64,
       );
       ElMessage.success(t('common.saveSuccess'));
       responseKeyVisible.value = false;
-      keyBundle.value = await getMerchantKeys(keyBundle.value.merchantId);
+      const result = await getMerchantKeys(id);
+      if (keysVisible.value && currentMerchant.value?.merchantId === id) keyBundle.value = result;
       loadData();
     } catch (error: any) {
       ElMessage.error(error?.message || t('common.saveFailed'));
     }
   }
 
-  async function confirmSecretAction(action: string) {
+  async function confirmSecretAction(action: string, type?: OpenApiKeyType) {
     try {
       await ElMessageBox.confirm(
-        t('merchant.info.secretConfirm', { action }),
+        type
+          ? t('merchant.info.accessConfirm', { action, name: integrationMaterialName(type, locale.value) })
+          : t('merchant.info.secretConfirm', { action }),
         t('common.operationConfirm'),
         { type: 'warning' },
       );
@@ -1684,18 +1714,22 @@
 
   async function copyMaterial(keyType: OpenApiKeyType) {
     if (!currentMerchant.value) return;
+    const id = currentMerchant.value.merchantId;
     const loadingKey = materialActionKey('copy', keyType);
     materialActionLoading[loadingKey] = true;
     try {
-      if (isSensitiveExportType(keyType) && !(await confirmSecretAction(t('merchant.info.copy'))))
+      if (isSensitiveExportType(keyType) && !(await confirmSecretAction(t('merchant.info.copy'), keyType)))
         return;
+      if (currentMerchant.value?.merchantId !== id) return;
       const result = await copyOpenApiKeyMaterial(
-        currentMerchant.value.merchantId,
+        id,
         keyType,
         keyType === 'MERCHANT_CONFIG' ? 'PROPERTIES' : 'TEXT',
       );
       await navigator.clipboard.writeText(result.content);
-      ElMessage.success(t('merchant.info.copySuccess', { name: keyType }));
+      ElMessage.success(
+        t('merchant.info.copySuccess', { name: integrationMaterialName(keyType, locale.value) }),
+      );
       loadMaterialLogs();
     } catch (error: unknown) {
       showSecretActionError(error);
@@ -1706,22 +1740,19 @@
 
   async function viewMaterial(keyType: OpenApiKeyType) {
     if (!currentMerchant.value) return;
+    const id = currentMerchant.value.merchantId;
     const loadingKey = materialActionKey('view', keyType);
     materialActionLoading[loadingKey] = true;
     try {
       if (
         isSensitiveExportType(keyType) &&
-        !(await confirmSecretAction(t('merchant.info.viewSecret')))
+        !(await confirmSecretAction(t('merchant.info.viewSecret'), keyType))
       )
         return;
-      const result = await viewOpenApiKeyMaterial(
-        currentMerchant.value.merchantId,
-        keyType,
-        keyType === 'MERCHANT_CONFIG' ? 'PROPERTIES' : 'TEXT',
+      if (currentMerchant.value?.merchantId !== id) return;
+      await preview.reveal(keyType, integrationMaterialName(keyType, locale.value), () =>
+        viewOpenApiKeyMaterial(id, keyType, keyType === 'MERCHANT_CONFIG' ? 'PROPERTIES' : 'TEXT'),
       );
-      viewedMaterial.name = materialDisplayName(keyType);
-      viewedMaterial.content = result.content;
-      viewedMaterialVisible.value = true;
       loadMaterialLogs();
     } catch (error: unknown) {
       showSecretActionError(error);
@@ -1731,22 +1762,23 @@
   }
 
   async function copyViewedMaterial() {
-    if (!viewedMaterial.content) return;
-    await navigator.clipboard.writeText(viewedMaterial.content);
-    ElMessage.success(t('merchant.info.copySuccess', { name: viewedMaterial.name }));
+    const type = preview.takeType();
+    if (type) await copyMaterial(type);
   }
 
   async function downloadMaterial(keyType: OpenApiKeyType, format?: OpenApiKeyExportFormat) {
     if (!currentMerchant.value) return;
+    const id = currentMerchant.value.merchantId;
     const loadingKey = materialActionKey('download', keyType);
     materialActionLoading[loadingKey] = true;
     try {
       if (
         isSensitiveExportType(keyType) &&
-        !(await confirmSecretAction(t('merchant.info.download')))
+        !(await confirmSecretAction(t('merchant.info.download'), keyType))
       )
         return;
-      await downloadOpenApiKeyMaterial(currentMerchant.value.merchantId, keyType, format);
+      if (currentMerchant.value?.merchantId !== id) return;
+      await downloadOpenApiKeyMaterial(id, keyType, format);
       loadMaterialLogs();
     } catch (error: unknown) {
       showSecretActionError(error);
@@ -1755,11 +1787,28 @@
     }
   }
 
-  function materialActionKey(action: 'view' | 'copy' | 'download', keyType: OpenApiKeyType) {
+  async function changeKeyStatus(keyType: OpenApiKeyType, enabled: boolean) {
+    const id = currentMerchant.value?.merchantId;
+    if (!id) return;
+    const loadingKey = materialActionKey('status', keyType);
+    materialActionLoading[loadingKey] = true;
+    try {
+      preview.clear();
+      await setOpenApiKeyStatus(id, keyType, enabled);
+      await Promise.all([loadMaterialSummary(), loadMaterialLogs(), loadData()]);
+      ElMessage.success(t('common.success'));
+    } catch (error: unknown) {
+      showSecretActionError(error);
+    } finally {
+      materialActionLoading[loadingKey] = false;
+    }
+  }
+
+  function materialActionKey(action: 'view' | 'copy' | 'download' | 'status', keyType: OpenApiKeyType) {
     return `${action}:${keyType}`;
   }
 
-  function isMaterialActionLoading(action: 'view' | 'copy' | 'download', keyType?: OpenApiKeyType) {
+  function isMaterialActionLoading(action: 'view' | 'copy' | 'download' | 'status', keyType?: OpenApiKeyType) {
     return keyType ? materialActionLoading[materialActionKey(action, keyType)] === true : false;
   }
 
@@ -1832,31 +1881,17 @@
       : 'merchantResponsePublicKeyX509Base64';
   }
 
-  function privateKeyTitle(item: MerchantKeyMaterial) {
-    return item.keyType === 'PLATFORM_REQUEST_PAYLOAD_RSA'
-      ? 'platformPrivateKeyPkcs8Base64'
-      : 'merchantResponsePrivateKeyPkcs8Base64';
-  }
-
   function publicKeyHelp(item: MerchantKeyMaterial) {
     return item.keyType === 'PLATFORM_REQUEST_PAYLOAD_RSA'
       ? t('merchant.info.platformPublicKeyHelp')
       : t('merchant.info.responsePublicKeyHelp');
   }
 
-  function privateKeyHelp(item: MerchantKeyMaterial) {
-    return item.keyType === 'PLATFORM_REQUEST_PAYLOAD_RSA'
-      ? t('merchant.info.platformPrivateKeyHelp')
-      : t('merchant.info.responsePrivateKeyHelp');
-  }
-
   function materialKeyType(item: MerchantKeyMaterial): OpenApiKeyType | undefined {
-    if (item.keyType === 'MERCHANT_JWT') return 'JWT_KEY';
-    return undefined;
+    return item === currentJwt.value && item.stored === true ? 'JWT_KEY' : undefined;
   }
 
   function privateMaterialKeyType(item: MerchantKeyMaterial): OpenApiKeyType | undefined {
-    if (item.keyType === 'PLATFORM_REQUEST_PAYLOAD_RSA') return 'PLATFORM_PRIVATE_KEY';
     if (item.keyType === 'MERCHANT_RESPONSE_PAYLOAD_RSA') return 'MERCHANT_RESPONSE_PRIVATE_KEY';
     return undefined;
   }
@@ -1877,22 +1912,10 @@
     return (
       keyType === 'JWT_KEY' ||
       keyType === 'MERCHANT_RESPONSE_PRIVATE_KEY' ||
-      keyType === 'PLATFORM_PRIVATE_KEY' ||
       keyType === 'MERCHANT_CONFIG' ||
       keyType === 'MERCHANT_CONFIG_TEXT' ||
       keyType === 'SDK_KIT'
     );
-  }
-
-  function materialDisplayName(keyType: OpenApiKeyType) {
-    if (keyType === 'JWT_KEY') return 'merchantKey';
-    if (keyType === 'PLATFORM_PUBLIC_KEY') return 'platformPublicKeyX509Base64';
-    if (keyType === 'PLATFORM_PRIVATE_KEY') return 'platformPrivateKeyPkcs8Base64';
-    if (keyType === 'MERCHANT_RESPONSE_PUBLIC_KEY') return 'merchantResponsePublicKeyX509Base64';
-    if (keyType === 'MERCHANT_RESPONSE_PRIVATE_KEY') return 'merchantResponsePrivateKeyPkcs8Base64';
-    if (keyType === 'MERCHANT_CONFIG') return 'merchant-config.properties';
-    if (keyType === 'MERCHANT_CONFIG_TEXT') return 'merchant-config-text.properties';
-    return 'SDK_KIT';
   }
 
   function businessTypeText(type?: number) {

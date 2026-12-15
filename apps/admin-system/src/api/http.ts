@@ -1,4 +1,4 @@
-import { createHttpClient } from '@acquiring/shared';
+import { installOperationMfa, createHttpClient } from '@acquiring/shared';
 import { useUserStore } from '@/store';
 import { i18n } from '@/i18n';
 
@@ -9,3 +9,5 @@ export const http = createHttpClient(
     undefined,
     { csrfCookieName: 'VEXRA_ADMIN_CSRF' },
 );
+
+installOperationMfa(http, () => String(i18n.global.locale.value || 'zh-CN'));

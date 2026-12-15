@@ -223,6 +223,7 @@ import QRCode from 'qrcode';
 import {
     VEXRA_BRAND,
     MfaVerificationPrompt,
+    VerificationCodeInput,
     getSystemBrand,
     resolveFriendlyRequestMessage,
     type AuthLoginResponse,
@@ -232,7 +233,6 @@ import { useUserStore } from '@/store/modules/user';
 import { useI18n } from 'vue-i18n';
 import LanguageSwitch from '@/components/LanguageSwitch/index.vue';
 import BaseDateTime from '@/components/BaseDateTime/index.vue';
-import VerificationCodeInput from '@/components/VerificationCodeInput/index.vue';
 import { sanitizeLoginRedirect } from '@/utils/auth-navigation';
 
 const { t, locale } = useI18n();

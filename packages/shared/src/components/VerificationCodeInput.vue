@@ -11,7 +11,7 @@
             :aria-label="`${label} ${index}/${length}`"
             :aria-describedby="describedBy"
             :disabled="disabled"
-            maxlength="1"
+            :maxlength="index === 1 ? length : 1"
             autocapitalize="off"
             spellcheck="false"
             @focus="selectInput"
@@ -58,8 +58,14 @@ watch(
     { immediate: true },
 );
 
+function focus() {
+    focusInput(Math.min(sanitize(props.modelValue).length, props.length - 1));
+}
+
+defineExpose({ focus });
+
 onMounted(() => {
-    if (props.autofocus) focusInput(firstEmptyIndex());
+    if (props.autofocus) focus();
 });
 
 function sanitize(value: string): string {
@@ -87,25 +93,20 @@ function focusInput(index: number) {
     });
 }
 
-function firstEmptyIndex(): number {
-    return Math.min(sanitize(props.modelValue).length, props.length - 1);
-}
-
-function replaceCharacter(index: number, value: string) {
-    const characters = Array.from({ length: props.length }, (_, itemIndex) => characterAt(itemIndex));
-    characters[index] = value;
-    emit('update:modelValue', characters.join(''));
+function clearCharacter(index: number) {
+    const code = sanitize(props.modelValue);
+    emit('update:modelValue', code.slice(0, index) + code.slice(index + 1));
 }
 
 function distribute(value: string, startIndex: number) {
     const incoming = sanitize(value);
     if (!incoming) return;
-    const characters = Array.from({ length: props.length }, (_, itemIndex) => characterAt(itemIndex));
-    for (let offset = 0; offset < incoming.length && startIndex + offset < props.length; offset += 1) {
-        characters[startIndex + offset] = incoming.charAt(offset);
-    }
-    emit('update:modelValue', characters.join(''));
-    focusInput(Math.min(startIndex + incoming.length, props.length - 1));
+    const code = sanitize(props.modelValue);
+    // 完整验证码始终从首格覆盖。点到尚未填到的格子时，单个字符从第一个空位接续。
+    const start = incoming.length >= props.length ? 0 : Math.min(startIndex, code.length);
+    const end = start + incoming.length;
+    emit('update:modelValue', (code.slice(0, start) + incoming + code.slice(end)).slice(0, props.length));
+    focusInput(end);
 }
 
 function handleInput(event: Event, index: number) {
@@ -117,9 +118,11 @@ function handleInput(event: Event, index: number) {
             input.value = characterAt(index);
             return;
         }
-        replaceCharacter(index, '');
+        clearCharacter(index);
         return;
     }
+    // 首格允许系统一次性自动填入整串，分发后每格仍只显示一个字符。
+    input.value = characterAt(index);
     distribute(value, index);
 }
 
@@ -137,25 +140,21 @@ function handleKeydown(event: KeyboardEvent, index: number) {
     if (event.key === 'Backspace') {
         event.preventDefault();
         if (characterAt(index)) {
-            replaceCharacter(index, '');
+            clearCharacter(index);
         } else if (index > 0) {
-            replaceCharacter(index - 1, '');
+            clearCharacter(index - 1);
             focusInput(index - 1);
         }
         return;
     }
     if (event.key === 'Delete') {
         event.preventDefault();
-        replaceCharacter(index, '');
+        clearCharacter(index);
         return;
     }
     if (event.ctrlKey || event.metaKey || event.altKey || event.key.length !== 1) return;
-    const value = sanitize(event.key);
-    if (value) {
-        event.preventDefault();
-        replaceCharacter(index, value);
-        focusInput(index + 1);
-    }
+    event.preventDefault();
+    distribute(event.key, index);
 }
 
 function handlePaste(event: ClipboardEvent, index: number) {
@@ -183,27 +182,27 @@ function handlePaste(event: ClipboardEvent, index: number) {
     border-radius: 6px;
     outline: 0;
     background: #fff;
-    color: #0f172a;
+    color: var(--verification-code-text, #0f172a);
     font: 700 22px/1 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     text-align: center;
-    caret-color: #2563eb;
+    caret-color: var(--verification-code-focus, #2563eb);
     transition: border-color 0.16s ease, box-shadow 0.16s ease;
 }
 
 .verification-code-input__cell:hover {
-    border-color: #93c5fd;
+    border-color: var(--verification-code-hover, #93c5fd);
 }
 
 .verification-code-input__cell:focus {
-    border-color: #2563eb;
-    box-shadow: 0 0 0 3px rgb(37 99 235 / 14%);
+    border-color: var(--verification-code-focus, #2563eb);
+    box-shadow: 0 0 0 3px var(--verification-code-ring, rgb(37 99 235 / 14%));
 }
 
-:global(.el-form-item.is-error) .verification-code-input__cell {
+.el-form-item.is-error .verification-code-input__cell {
     border-color: #f56c6c;
 }
 
-:global(.el-form-item.is-error) .verification-code-input__cell:focus {
+.el-form-item.is-error .verification-code-input__cell:focus {
     box-shadow: 0 0 0 3px rgb(245 108 108 / 14%);
 }
 

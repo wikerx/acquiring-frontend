@@ -462,7 +462,7 @@ const timezoneOptions = ref<SelectOption[]>([]);
 const mfaLogQuery = reactive<SysUserMfaLogQuery>({
     queryTimeZone: DEFAULT_TRANSACTION_QUERY_TIME_ZONE,
 });
-const mfaLogActionValues = ['LOGIN_CHALLENGE', 'LOGIN_LOCKED', 'BIND_CONFIRM', 'LOGIN_VERIFY', 'REQUIRE', 'RESET', 'EXEMPT', 'DISABLE', 'UNLOCK', 'RESEND_BIND_MAIL', 'SEND_NOTICE'];
+const mfaLogActionValues = ['LOGIN_CHALLENGE', 'LOGIN_LOCKED', 'BIND_CONFIRM', 'LOGIN_VERIFY', 'OPERATION_VERIFY', 'REQUIRE', 'RESET', 'EXEMPT', 'DISABLE', 'UNLOCK', 'RESEND_BIND_MAIL', 'SEND_NOTICE'];
 const mfaLogResultValues = ['SUCCESS', 'FAILED'];
 const mfaLogActionOptions = computed(() => mfaLogActionValues.map((value) => ({ value, label: mfaActionText(value) })));
 const mfaLogResultOptions = computed(() => mfaLogResultValues.map((value) => ({ value, label: mfaResultText(value) })));

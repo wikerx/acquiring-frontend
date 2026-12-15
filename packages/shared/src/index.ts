@@ -1,6 +1,10 @@
 import axios, { type AxiosInstance, type AxiosRequestConfig } from 'axios';
 import { createDuplicateSubmissionGuard } from './submissionGuard';
 export * from './brand';
+export * from './operationMfa';
+export { integrationMaterialName } from './operationMfaContent';
+export * from './useMaterialPreview';
+export { default as OperationMfaDialog } from './components/OperationMfaDialog.vue';
 export { default as PrivateImage } from './components/PrivateImage.vue';
 export { default as ImagePicker } from './components/ImagePicker.vue';
 export { default as ChannelDisplay } from './components/ChannelDisplay.vue';
@@ -672,6 +676,7 @@ export * from './transactionAction';
 export * from './transactionListQuery';
 export * from './transactionAnalyticsQuery';
 export { default as ConsoleActionFields } from './components/ConsoleActionFields.vue';
+export { default as VerificationCodeInput } from './components/VerificationCodeInput.vue';
 export { default as MfaVerificationPrompt } from './components/MfaVerificationPrompt.vue';
 export { default as TransactionActionSourceSummary } from './components/TransactionActionSourceSummary.vue';
 export { formatTransactionCardDisplay, formatTransactionCardBin } from './transactionCardDisplay';

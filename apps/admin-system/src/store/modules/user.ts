@@ -1,3 +1,4 @@
+import { cancelOperationMfa } from '@acquiring/shared';
 import { defineStore } from 'pinia';
 import type { AuthAccount, AuthLoginResponse, AuthMenu, AuthSession } from '@acquiring/shared';
 import {
@@ -113,6 +114,7 @@ export const useUserStore = defineStore('user', {
             this.applyLoginResponse(response);
         },
         reset() {
+            cancelOperationMfa();
             this.account = null;
             this.userInfo = null;
             this.roles = [];

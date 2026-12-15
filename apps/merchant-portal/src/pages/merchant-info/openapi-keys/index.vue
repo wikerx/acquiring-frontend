@@ -13,9 +13,9 @@
                 <div class="merchant-table-head__actions">
                     <el-button v-if="canDownloadPrivateMaterial" type="primary" :icon="Download" :disabled="!canExportIntegrationMaterial" :loading="isActionLoading('download', 'SDK_KIT')" @click="downloadMaterial('SDK_KIT', 'ZIP')">{{ t('openapiKeys.downloadKit') }}</el-button>
                     <el-button v-if="canDownloadPrivateMaterial" :icon="Document" :disabled="!canExportIntegrationMaterial" :loading="isActionLoading('download', 'MERCHANT_CONFIG')" @click="downloadMaterial('MERCHANT_CONFIG', 'PROPERTIES')">{{ t('openapiKeys.downloadConfig') }}</el-button>
-                    <el-button v-if="canCopyMaterial && canDownloadPrivateMaterial" :icon="CopyDocument" :disabled="!canExportIntegrationMaterial" :loading="isActionLoading('copy', 'MERCHANT_CONFIG')" @click="copyMaterial('MERCHANT_CONFIG', 'PROPERTIES')">{{ t('openapiKeys.copyConfig') }}</el-button>
+                    <el-button v-if="canCopyMaterial && canAccessPrivateMaterial" :icon="CopyDocument" :disabled="!canExportIntegrationMaterial" :loading="isActionLoading('copy', 'MERCHANT_CONFIG')" @click="copyMaterial('MERCHANT_CONFIG', 'PROPERTIES')">{{ t('openapiKeys.copyConfig') }}</el-button>
                     <el-button v-if="canDownloadPrivateMaterial" :icon="Document" :disabled="!canExportIntegrationMaterial" :loading="isActionLoading('download', 'MERCHANT_CONFIG_TEXT')" @click="downloadMaterial('MERCHANT_CONFIG_TEXT', 'PROPERTIES')">{{ t('openapiKeys.downloadTextConfig') }}</el-button>
-                    <el-button v-if="canCopyMaterial && canDownloadPrivateMaterial" :icon="CopyDocument" :disabled="!canExportIntegrationMaterial" :loading="isActionLoading('copy', 'MERCHANT_CONFIG_TEXT')" @click="copyMaterial('MERCHANT_CONFIG_TEXT', 'PROPERTIES')">{{ t('openapiKeys.copyTextConfig') }}</el-button>
+                    <el-button v-if="canCopyMaterial && canAccessPrivateMaterial" :icon="CopyDocument" :disabled="!canExportIntegrationMaterial" :loading="isActionLoading('copy', 'MERCHANT_CONFIG_TEXT')" @click="copyMaterial('MERCHANT_CONFIG_TEXT', 'PROPERTIES')">{{ t('openapiKeys.copyTextConfig') }}</el-button>
                 </div>
                 <div class="right-toolbar">
                     <el-button :icon="Refresh" :loading="loading" @click="loadData">{{ t('openapiKeys.refresh') }}</el-button>
@@ -58,8 +58,15 @@
                         <el-descriptions-item :label="t('openapiKeys.updateTime')"><BaseDateTime :value="material.jwtUpdatedTime" /></el-descriptions-item>
                     </el-descriptions>
                     <div class="key-panel__actions">
-                        <el-button v-if="canCopyMaterial && canDownloadPrivateMaterial" size="small" :loading="isActionLoading('copy', 'JWT_KEY')" @click="copyMaterial('JWT_KEY')">{{ t('openapiKeys.copy') }}</el-button>
-                        <el-button v-if="canDownloadPrivateMaterial" size="small" :loading="isActionLoading('download', 'JWT_KEY')" @click="downloadMaterial('JWT_KEY', 'TXT')">{{ t('openapiKeys.downloadTxt') }}</el-button>
+                        <el-button v-if="canCopyMaterial && canAccessPrivateMaterial" size="small" :disabled="!jwtAvailable" :loading="isActionLoading('view', 'JWT_KEY')" @click="viewMaterial('JWT_KEY')">{{ t('openapiKeys.view') }}</el-button>
+                        <el-button v-if="canCopyMaterial && canAccessPrivateMaterial" size="small" :disabled="!jwtAvailable" :loading="isActionLoading('copy', 'JWT_KEY')" @click="copyMaterial('JWT_KEY')">{{ t('openapiKeys.copy') }}</el-button>
+                        <el-button v-if="canDownloadPrivateMaterial" size="small" :disabled="!jwtAvailable" :loading="isActionLoading('download', 'JWT_KEY')" @click="downloadMaterial('JWT_KEY', 'TXT')">{{ t('openapiKeys.downloadTxt') }}</el-button>
+                        <el-button
+                            v-if="canRotateJwt && (material.jwtKeyStatus === 'ENABLED' || material.jwtKeyStatus === 'DISABLED')"
+                            size="small"
+                            :loading="isActionLoading('status', 'JWT_KEY')"
+                            @click="changeKeyStatus('JWT_KEY', material.jwtKeyStatus !== 'ENABLED')"
+                        >{{ t(material.jwtKeyStatus === 'ENABLED' ? 'openapiKeys.disableKey' : 'openapiKeys.enableKey') }}</el-button>
                         <el-button v-if="canRotateJwt" size="small" type="warning" :loading="isActionLoading('rotate', 'JWT_KEY')" @click="rotateKey('JWT_KEY')">{{ t('openapiKeys.rotate') }}</el-button>
                     </div>
                 </section>
@@ -79,6 +86,7 @@
                         <el-descriptions-item :label="t('openapiKeys.updateTime')"><BaseDateTime :value="material.platformPayloadUpdatedTime" /></el-descriptions-item>
                     </el-descriptions>
                     <div class="key-panel__actions">
+                        <el-button v-if="canCopyMaterial" size="small" :loading="isActionLoading('view', 'PLATFORM_PUBLIC_KEY')" @click="viewMaterial('PLATFORM_PUBLIC_KEY')">{{ t('openapiKeys.view') }}</el-button>
                         <el-button v-if="canCopyMaterial" size="small" :loading="isActionLoading('copy', 'PLATFORM_PUBLIC_KEY')" @click="copyMaterial('PLATFORM_PUBLIC_KEY')">{{ t('openapiKeys.copyBase64') }}</el-button>
                         <el-button v-if="canDownloadMaterial" size="small" :loading="isActionLoading('download', 'PLATFORM_PUBLIC_KEY')" @click="downloadMaterial('PLATFORM_PUBLIC_KEY', 'PEM')">{{ t('openapiKeys.downloadPem') }}</el-button>
                         <el-button v-if="canDownloadMaterial" size="small" :loading="isActionLoading('download', 'PLATFORM_PUBLIC_KEY')" @click="downloadMaterial('PLATFORM_PUBLIC_KEY', 'TXT')">{{ t('openapiKeys.downloadTxt') }}</el-button>
@@ -101,10 +109,17 @@
                         <el-descriptions-item :label="t('openapiKeys.updateTime')"><BaseDateTime :value="material.merchantResponseUpdatedTime" /></el-descriptions-item>
                     </el-descriptions>
                     <div class="key-panel__actions">
-                        <el-button v-if="canCopyMaterial && canDownloadPrivateMaterial && responsePrivateKeyAvailable" size="small" :loading="isActionLoading('copy', 'MERCHANT_RESPONSE_PRIVATE_KEY')" @click="copyPrivateKey">{{ t('openapiKeys.copyBase64') }}</el-button>
+                        <el-button v-if="canCopyMaterial && canAccessPrivateMaterial && responsePrivateKeyAvailable" size="small" :loading="isActionLoading('view', 'MERCHANT_RESPONSE_PRIVATE_KEY')" @click="viewMaterial('MERCHANT_RESPONSE_PRIVATE_KEY')">{{ t('openapiKeys.view') }}</el-button>
+                        <el-button v-if="canCopyMaterial && canAccessPrivateMaterial && responsePrivateKeyAvailable" size="small" :loading="isActionLoading('copy', 'MERCHANT_RESPONSE_PRIVATE_KEY')" @click="copyPrivateKey">{{ t('openapiKeys.copyBase64') }}</el-button>
                         <el-button v-if="canDownloadPrivateMaterial && responsePrivateKeyAvailable" size="small" :loading="isActionLoading('download', 'MERCHANT_RESPONSE_PRIVATE_KEY')" @click="downloadPrivateKey('PEM')">{{ t('openapiKeys.downloadPem') }}</el-button>
                         <el-button v-if="canDownloadPrivateMaterial && responsePrivateKeyAvailable" size="small" :loading="isActionLoading('download', 'MERCHANT_RESPONSE_PRIVATE_KEY')" @click="downloadPrivateKey('TXT')">{{ t('openapiKeys.downloadTxt') }}</el-button>
-                        <el-button v-if="canRotateResponse" size="small" type="warning" :loading="isActionLoading('rotate', 'MERCHANT_RESPONSE_PRIVATE_KEY')" @click="rotateKey('MERCHANT_RESPONSE_PRIVATE_KEY')">{{ responsePrivateKeyAvailable ? t('openapiKeys.rotate') : t('openapiKeys.generatePrivateKey') }}</el-button>
+                        <el-button
+                            v-if="canRotateResponse && (material.merchantResponseKeyStatus === 'ENABLED' || material.merchantResponseKeyStatus === 'DISABLED')"
+                            size="small"
+                            :loading="isActionLoading('status', 'MERCHANT_RESPONSE_PRIVATE_KEY')"
+                            @click="changeKeyStatus('MERCHANT_RESPONSE_PRIVATE_KEY', material.merchantResponseKeyStatus !== 'ENABLED')"
+                        >{{ t(material.merchantResponseKeyStatus === 'ENABLED' ? 'openapiKeys.disableKey' : 'openapiKeys.enableKey') }}</el-button>
+                        <el-button v-if="canRotateResponse" size="small" type="warning" :loading="isActionLoading('rotate', 'MERCHANT_RESPONSE_PRIVATE_KEY')" @click="rotateKey('MERCHANT_RESPONSE_PRIVATE_KEY')">{{ material.merchantResponseKeyStatus === 'NOT_CONFIGURED' ? t('openapiKeys.generatePrivateKey') : t('openapiKeys.rotate') }}</el-button>
                     </div>
                 </section>
             </div>
@@ -145,11 +160,23 @@
                 </div>
             </section>
         </template>
+        <el-dialog v-model="previewVisible" :title="previewValue.name" width="min(680px, 94vw)" append-to-body destroy-on-close>
+            <el-alert :title="t('openapiKeys.previewHint')" :closable="false" type="warning" />
+            <el-input :model-value="previewValue.content" type="textarea" :rows="12" readonly />
+            <template #footer>
+                <div class="dialog-footer">
+                    <el-button type="primary" @click="copyPreview">{{ t('openapiKeys.copy') }}</el-button>
+                    <el-button @click="previewVisible = false">{{ t('common.cancel') }}</el-button>
+                </div>
+            </template>
+        </el-dialog>
     </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
+import { integrationMaterialName, showOperationMerchant, useMaterialPreview } from '@acquiring/shared';
+import { useAuthStore } from '@/stores/authStore';
 import { ElMessage } from 'element-plus';
 import { CopyDocument, Document, Download, Refresh } from '@element-plus/icons-vue';
 import { useI18n } from 'vue-i18n';
@@ -166,7 +193,11 @@ import {
 import { confirmAction } from '@/utils/confirm';
 import { hasPermission } from '@/utils/permission';
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
+const auth = useAuthStore();
+const preview = useMaterialPreview<OpenApiKeyType>();
+const { visible: previewVisible, value: previewValue } = preview;
+watch(() => auth.session?.account.accountId, preview.leave, { flush: 'sync' });
 const loading = ref(false);
 const logsLoading = ref(false);
 const material = ref<OpenApiMerchantKeyMaterial>();
@@ -176,17 +207,24 @@ const logPageSize = ref(10);
 const logTotal = ref(0);
 const canCopyMaterial = hasPermission('merchant:openapi:key:copy');
 const canDownloadMaterial = hasPermission('merchant:openapi:key:download');
-const canDownloadPrivateMaterial = hasPermission('merchant:openapi:key:download-private');
+const canAccessPrivateMaterial = hasPermission('merchant:openapi:key:download-private');
+const canDownloadPrivateMaterial = canAccessPrivateMaterial && canDownloadMaterial;
 const canRotateJwt = hasPermission('merchant:openapi:key:rotate-jwt');
 const canRotateResponse = hasPermission('merchant:openapi:key:rotate-response');
 const actionLoading = reactive<Record<string, boolean>>({});
 const responsePrivateKeyAvailable = computed(() => material.value?.merchantResponsePrivateKeyAvailable === true);
-const canExportIntegrationMaterial = computed(() => responsePrivateKeyAvailable.value);
+const jwtAvailable = computed(() => material.value?.jwtKeyStatus === 'ENABLED');
+const canExportIntegrationMaterial = computed(() =>
+    jwtAvailable.value && responsePrivateKeyAvailable.value &&
+    ['ENABLED', 'DISABLED'].includes(material.value?.platformPayloadKeyStatus ?? ''),
+);
 
 async function loadData() {
     loading.value = true;
     try {
+        preview.clear();
         material.value = await openapiKeysApi.material();
+        showOperationMerchant(material.value);
         await loadLogs();
     } catch (error: any) {
         ElMessage.error(error?.friendlyMessage || error?.message || t('openapiKeys.loadFailed'));
@@ -209,6 +247,26 @@ async function loadLogs() {
     }
 }
 
+async function viewMaterial(keyType: OpenApiKeyType) {
+    const key = actionKey('view', keyType);
+    actionLoading[key] = true;
+    try {
+        await preview.reveal(keyType, integrationMaterialName(keyType, locale.value), () =>
+            openapiKeysApi.view(keyType),
+        );
+        await loadLogs();
+    } catch (error: unknown) {
+        ElMessage.error(error instanceof Error ? error.message : t('openapiKeys.loadFailed'));
+    } finally {
+        actionLoading[key] = false;
+    }
+}
+
+async function copyPreview() {
+    const type = preview.takeType();
+    if (type) await copyMaterial(type);
+}
+
 async function copyMaterial(keyType: OpenApiKeyType, format: OpenApiKeyExportFormat = 'TEXT') {
     const loadingKey = actionKey('copy', keyType);
     actionLoading[loadingKey] = true;
@@ -218,12 +276,14 @@ async function copyMaterial(keyType: OpenApiKeyType, format: OpenApiKeyExportFor
             return;
         }
         if (isSensitiveMaterial(keyType)) {
-            const confirmed = await confirmPrivateKeyAction(t('openapiKeys.copyMaterialAction'));
+            const confirmed = await confirmPrivateKeyAction(t('openapiKeys.copyMaterialAction', {
+                name: integrationMaterialName(keyType, locale.value),
+            }));
             if (!confirmed) return;
         }
         const result = await openapiKeysApi.copy(keyType, format);
         await navigator.clipboard.writeText(result.content);
-        ElMessage.success(t('openapiKeys.copySuccess'));
+        ElMessage.success(t('openapiKeys.copySuccess', { name: integrationMaterialName(keyType, locale.value) }));
     } catch (error: any) {
         ElMessage.error(error?.friendlyMessage || error?.message || t('openapiKeys.copyFailed'));
     } finally {
@@ -240,7 +300,9 @@ async function downloadMaterial(keyType: OpenApiKeyType, format?: OpenApiKeyExpo
             return;
         }
         if (isSensitiveMaterial(keyType)) {
-            const confirmed = await confirmPrivateKeyAction(t('openapiKeys.downloadMaterialAction'));
+            const confirmed = await confirmPrivateKeyAction(t('openapiKeys.downloadMaterialAction', {
+                name: integrationMaterialName(keyType, locale.value),
+            }));
             if (!confirmed) return;
         }
         await openapiKeysApi.download(keyType, format);
@@ -259,12 +321,28 @@ async function downloadPrivateKey(format: OpenApiKeyExportFormat) {
     await downloadMaterial('MERCHANT_RESPONSE_PRIVATE_KEY', format);
 }
 
+async function changeKeyStatus(keyType: OpenApiKeyType, enabled: boolean) {
+    const key = actionKey('status', keyType);
+    actionLoading[key] = true;
+    try {
+        preview.clear();
+        await openapiKeysApi.setStatus(keyType, enabled);
+        ElMessage.success(t('common.operationSuccess'));
+        await loadData();
+    } catch (error: unknown) {
+        ElMessage.error(error instanceof Error ? error.message : t('openapiKeys.loadFailed'));
+    } finally {
+        actionLoading[key] = false;
+    }
+}
+
 async function rotateKey(keyType: OpenApiKeyType) {
     const loadingKey = actionKey('rotate', keyType);
     actionLoading[loadingKey] = true;
     try {
         const confirmed = await confirmPrivateKeyAction(t('openapiKeys.rotateMaterialAction'));
         if (!confirmed) return;
+        preview.clear();
         material.value = await openapiKeysApi.rotate(keyType);
         ElMessage.success(t('openapiKeys.rotateSuccess'));
     } catch (error: any) {
@@ -283,11 +361,11 @@ function requiresResponsePrivateKey(keyType: OpenApiKeyType) {
         || keyType === 'SDK_KIT';
 }
 
-function actionKey(action: 'copy' | 'download' | 'rotate', keyType: OpenApiKeyType) {
+function actionKey(action: 'view' | 'copy' | 'download' | 'rotate' | 'status', keyType: OpenApiKeyType) {
     return `${action}:${keyType}`;
 }
 
-function isActionLoading(action: 'copy' | 'download' | 'rotate', keyType: OpenApiKeyType) {
+function isActionLoading(action: 'view' | 'copy' | 'download' | 'rotate' | 'status', keyType: OpenApiKeyType) {
     return actionLoading[actionKey(action, keyType)] === true;
 }
 

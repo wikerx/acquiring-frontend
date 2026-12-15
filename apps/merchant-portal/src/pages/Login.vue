@@ -199,6 +199,7 @@ import QRCode from 'qrcode';
 import {
     VEXRA_BRAND,
     MfaVerificationPrompt,
+    VerificationCodeInput,
     getSystemBrand,
     resolveFriendlyRequestMessage,
     type AuthLoginResponse,
@@ -208,7 +209,6 @@ import { useI18n } from 'vue-i18n';
 import { defaultLoginCredential, login, sendLoginVerifyCode } from '@/api/authApi';
 import BaseDateTime from '@/components/BaseDateTime/index.vue';
 import LanguageSwitch from '@/components/LanguageSwitch.vue';
-import VerificationCodeInput from '@/components/VerificationCodeInput/index.vue';
 import { useAuthStore } from '@/stores/authStore';
 import { sanitizeLoginRedirect } from '@/utils/auth-navigation';
 import { firstAvailableMenuPath } from '@/utils/menu';

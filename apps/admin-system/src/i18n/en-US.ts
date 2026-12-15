@@ -839,6 +839,7 @@ export default {
       mfaAction_UNLOCK: 'Unlock MFA',
       mfaAction_RESEND_BIND_MAIL: 'Resend bind email',
       mfaAction_SEND_NOTICE: 'Send notice email',
+      mfaAction_OPERATION_VERIFY: 'Operation MFA verification',
       mfaAction_LOGIN_CHALLENGE: 'Start login MFA challenge',
       mfaAction_LOGIN_LOCKED: 'Login MFA locked',
       mfaAction_BIND_CONFIRM: 'Confirm MFA binding',
@@ -4244,13 +4245,18 @@ export default {
       riskLow: 'Low',
       riskNormal: 'Medium',
       riskHigh: 'High',
+      enableKey: 'Enable key',
+      disableKey: 'Disable key',
+      responseSelfCustody: 'Submitting only the public key clears the hosted private key. Confirm the merchant holds the matching key for responses and callbacks.',
       provision: 'Provision Materials',
       rotateJwt: 'Rotate JWT Key',
       rotatePlatform: 'Rotate Platform Key',
-      rotateResponse: 'Generate Response Key',
+      generateResponse: 'Generate Response Key',
+      rotateResponse: 'Rotate Response Key',
       noMaterial: 'Generate or rotate security materials first',
       secretWarning:
         'Sensitive keys are shown only through controlled actions. Save them securely immediately. View, copy and download actions are audited.',
+      accessConfirm: 'Confirm this action? {action} {name}. This access will be logged. Keep the material private.',
       secretConfirm: 'Confirm "{action}"? This affects the merchant OpenAPI integration keys.',
       configured: 'Configured',
       notConfigured: 'Not Configured',
@@ -4265,8 +4271,7 @@ export default {
       keyVersion: 'Version',
       noKeys: 'No keys for this merchant',
       updateResponseKey: 'Update Merchant Response Key',
-      responsePrivateMissing:
-        'The historical response private key was not stored and cannot be redisplayed. Rotate the response key and deliver the new private key to the merchant.',
+      responsePrivateMissing: 'No hosted response private key. Use the matching merchant-held key. Coordinate any rotation first.',
       merchantKeyHelp:
         'Merchant JWT HS256 symmetric signing key. Merchants store it server-side to issue OpenAPI JWTs. The platform uses the same key to verify JWT signatures. It is expected to be shorter than RSA keys.',
       platformPublicKeyHelp:
@@ -4274,16 +4279,15 @@ export default {
       platformPrivateKeyHelp:
         'Platform request decryption private key. Stored server-side by the platform to decrypt merchant request data.',
       responsePublicKeyHelp:
-        'Platform response encryption public key. The platform uses it to encrypt response data returned to the merchant.',
+        'The platform uses the merchant’s public key to encrypt responses and transaction callbacks.',
       responsePrivateKeyHelp:
-        'Merchant response decryption private key. Give it to the merchant to decrypt platform response data.',
+        'The merchant uses this private key to decrypt responses and transaction callbacks.',
       viewSecret: 'View',
       privateMaterialWarning:
         'This material contains a merchant-side private key or high-risk secret. View, copy and download actions are audited.',
       sharedSecretWarning:
         'merchantKey is the JWT shared signing secret. View, copy and download actions are audited.',
-      viewedMaterialHint:
-        'This content comes from the controlled view API. Do not screenshot, share, or write it to logs.',
+      viewedMaterialHint: 'The preview clears within 60 seconds. Do not share screenshots or log this value.',
       materialLogs: 'Key Operation Logs',
       logOperation: 'Operation',
       logBusinessType: 'Type',

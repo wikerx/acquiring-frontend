@@ -1,4 +1,4 @@
-import { createHttpClient, resolveFriendlyRequestMessage } from '@acquiring/shared';
+import { installOperationMfa, createHttpClient, resolveFriendlyRequestMessage } from '@acquiring/shared';
 import { useAuthStore } from '@/stores/authStore';
 
 export const http = createHttpClient(
@@ -8,3 +8,6 @@ export const http = createHttpClient(
     (error) => resolveFriendlyRequestMessage(error, document.documentElement.lang || navigator.language || 'zh-CN'),
     { csrfCookieName: 'VEXRA_MERCHANT_CSRF' },
 );
+
+installOperationMfa(http, () => document.documentElement.lang || 'zh-CN',
+    () => useAuthStore().session?.account.merchantId || undefined);

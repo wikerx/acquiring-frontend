@@ -91,6 +91,64 @@ export function loginSubmissionTests(app: 'admin' | 'merchant') {
         });
     }
 
+    test('password recovery accepts mixed email codes then six numeric MFA cells', async ({ page }) => {
+        const state = await setupLogin(page, app);
+        const reset = `**/${app}/auth/password-reset`;
+        await page.route(`${reset}/request`, (route) => route.fulfill({
+            json: { code: 'T200', data: { requestId: 'qa-recovery', expireSeconds: 300, message: '' } },
+        }));
+        await page.route(`${reset}/email/verify`, (route) => {
+            expect(route.request().postDataJSON().emailCode).toBe('Ab3dE6');
+            return route.fulfill({ json: { code: 'T200', data: {
+                nextStep: 'MFA', actionToken: 'qa-verification', expireSeconds: 300, message: '',
+            } } });
+        });
+        await page.route(`${reset}/mfa/verify`, (route) => {
+            expect(route.request().postDataJSON().totpCode).toBe('012345');
+            return route.fulfill({ json: { code: 'T200', data: {
+                nextStep: 'RESET_PASSWORD', actionToken: 'qa-reset', expireSeconds: 300, message: '',
+            } } });
+        });
+        await page.goto('/forgot-password');
+        const form = page.locator('form.recovery-form');
+        const submit = form.locator('button[type="submit"]');
+        await expect(form.locator('.captcha-row img')).toBeVisible();
+        if (app === 'merchant') await form.locator('[autocomplete="organization"]').fill('QA_MERCHANT');
+        await form.locator('[autocomplete="username"]').fill('qa-login-only');
+        await form.locator('.captcha-row input').fill('1234');
+        await submit.click();
+        const email = form.locator('input[inputmode="text"]');
+        await expect(email).toHaveCount(6);
+        await email.first().pressSequentially('Ab3dE6');
+        await submit.click();
+        const cells = form.locator('input[inputmode="numeric"]');
+        await expect(cells).toHaveCount(6);
+        await expect(cells.first()).toHaveValue('');
+        await cells.first().fill('012345');
+        await expect(cells.first()).toHaveValue('0');
+        await expect(cells.last()).toHaveValue('5');
+        await submit.click();
+        await expect(form.locator('input[type="password"]').first()).toBeVisible();
+        expect(state.pageErrors).toEqual([]);
+    });
+
+    test('profile email changes show a six-cell MFA field without saving', async ({ page }) => {
+        const state = await setupLogin(page, app);
+        state.authenticated = true;
+        await page.goto('/profile');
+        const email = page.getByRole('textbox', { name: '用户邮箱' });
+        await expect(email).toBeVisible();
+        const original = await email.inputValue();
+        await email.fill('qa-new@example.invalid');
+        const cells = page.locator('.verification-code-input input[inputmode="numeric"]');
+        await expect(cells).toHaveCount(6);
+        await cells.first().pressSequentially('123456');
+        await expect(cells.last()).toHaveValue('6');
+        await email.fill(original);
+        await expect(cells).toHaveCount(0);
+        expect(state.pageErrors).toEqual([]);
+    });
+
     test('legacy MFA enrollment approval is explained on the login page', async ({ page }) => {
         const state = await setupLogin(page, app, { enrollmentApprovalRequired: true });
         await fillCredentials(page, app);
@@ -126,7 +184,8 @@ export function loginSubmissionTests(app: 'admin' | 'merchant') {
 }
 
 async function fillMfaCode(form: ReturnType<typeof credentialForm>, code: string) {
-    const digits = form.locator('input');
+    const digits = form.locator('input[inputmode="numeric"]');
+    await expect(digits).toHaveCount(6);
     for (const [index, digit] of [...code].entries()) {
         await digits.nth(index).fill(digit);
     }

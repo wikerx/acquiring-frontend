@@ -18,6 +18,10 @@ body {
 
 :root {
     --merchant-primary: #1677ff;
+    --verification-code-text: #102a43;
+    --verification-code-focus: #0f766e;
+    --verification-code-hover: #67b6ae;
+    --verification-code-ring: rgb(15 118 110 / 14%);
     --merchant-primary-deep: #075985;
     --merchant-teal: #0d9488;
     --merchant-teal-soft: #ccfbf1;
